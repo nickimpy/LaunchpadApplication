@@ -1,0 +1,263 @@
+"use client";
+
+import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
+import {
+  addLiftoffNote,
+  archiveLiftoff,
+  dismissLiftoffDuplicates,
+  keepLiftoffDuplicate,
+  restoreLiftoff,
+  saveLiftoffRules,
+  setLiftoffStatus,
+  syncNow,
+} from "@/app/(admin)/admin/liftoff/actions";
+import type { LiftoffFormState } from "@/utils/liftoff/form-state";
+import {
+  LIFTOFF_ARCHIVE_LABELS,
+  LIFTOFF_STATUSES,
+  LIFTOFF_STATUS_LABELS,
+  STAFF_LIFTOFF_ARCHIVE_REASONS,
+  type LiftoffRules,
+  type LiftoffStatus,
+} from "@/utils/liftoff/options";
+import { Alert, SelectField, SubmitButton } from "@/components/forms";
+import { formatDate, formatDateTime } from "@/utils/dates";
+
+const smallButton =
+  "rounded-md border border-grey-tint1 bg-white px-3 py-1 text-xs font-bold text-teal-dark " +
+  "hover:bg-grey-tint4 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-dark disabled:opacity-60";
+
+function Result({ state }: { state: LiftoffFormState }) {
+  if (state.error) return <Alert tone="error">{state.error}</Alert>;
+  if (state.success) return <Alert tone="success">{state.success}</Alert>;
+  return null;
+}
+
+/** "Sync now" — re-reads the Sheet immediately. */
+export function SyncButton() {
+  const [pending, start] = useTransition();
+  const [state, setState] = useState<LiftoffFormState>({});
+  return (
+    <div>
+      <button
+        type="button"
+        className={smallButton}
+        disabled={pending}
+        onClick={() => start(async () => setState(await syncNow()))}
+      >
+        {pending ? "Syncing…" : "Sync now"}
+      </button>
+      {(state.error || state.success) && (
+        <div className="mt-3">
+          <Result state={state} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function StatusForm({ id, status }: { id: string; status: LiftoffStatus }) {
+  const [state, action] = useActionState(setLiftoffStatus.bind(null, id), {});
+  return (
+    <form action={action}>
+      <Result state={state} />
+      <SelectField
+        label="Pipeline status"
+        name="status"
+        defaultValue={status}
+        options={LIFTOFF_STATUSES.map((s) => ({ value: s, label: LIFTOFF_STATUS_LABELS[s] }))}
+      />
+      <SubmitButton pendingLabel="Saving…">Update status</SubmitButton>
+    </form>
+  );
+}
+
+export function LiftoffNotes({
+  id,
+  notes,
+}: {
+  id: string;
+  notes: { id: string; body: string; createdAt: string; author: string }[];
+}) {
+  const [state, action] = useActionState(addLiftoffNote.bind(null, id), {});
+  return (
+    <>
+      <Result state={state} />
+      <form action={action} className="mb-6">
+        <label className="block font-bold" htmlFor="liftoff-note">
+          Add a note
+        </label>
+        <textarea
+          id="liftoff-note"
+          name="body"
+          rows={3}
+          className="mb-3 mt-1 block w-full rounded-md border border-grey-tint1 bg-white px-3 py-3 text-base"
+        />
+        <SubmitButton pendingLabel="Saving…">Add note</SubmitButton>
+      </form>
+      {notes.length === 0 ? (
+        <p className="text-xs">No notes yet.</p>
+      ) : (
+        <ul className="space-y-3">
+          {notes.map((n) => (
+            <li key={n.id} className="rounded-md border border-grey-tint2 px-3 py-3">
+              <p className="whitespace-pre-line">{n.body}</p>
+              <p className="mt-1 text-xs text-grey">
+                {n.author} · {formatDateTime(n.createdAt)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function LiftoffArchivePanel({
+  id,
+  archivedAt,
+  reason,
+  note,
+}: {
+  id: string;
+  archivedAt: string | null;
+  reason: string | null;
+  note: string | null;
+}) {
+  const [state, action] = useActionState(archiveLiftoff.bind(null, id), {});
+  const [restoreState, setRestoreState] = useState<LiftoffFormState>({});
+  const [pending, start] = useTransition();
+
+  if (archivedAt) {
+    return (
+      <>
+        <Result state={restoreState} />
+        <p className="mb-3">
+          Archived {formatDate(archivedAt)} —{" "}
+          {LIFTOFF_ARCHIVE_LABELS[reason as keyof typeof LIFTOFF_ARCHIVE_LABELS] ?? reason}
+          {note ? `: ${note}` : ""}
+        </p>
+        <button
+          type="button"
+          className={smallButton}
+          disabled={pending}
+          onClick={() => start(async () => setRestoreState(await restoreLiftoff(id)))}
+        >
+          {pending ? "Restoring…" : "Restore to active list"}
+        </button>
+      </>
+    );
+  }
+  return (
+    <form action={action}>
+      <Result state={state} />
+      <p className="mb-3 text-xs">
+        Archiving hides the application from the active list and counts. Nothing is deleted; it can be restored.
+      </p>
+      <SelectField
+        label="Reason"
+        name="reason"
+        placeholder="Choose a reason…"
+        options={STAFF_LIFTOFF_ARCHIVE_REASONS.map((r) => ({ value: r, label: LIFTOFF_ARCHIVE_LABELS[r] }))}
+      />
+      <label className="block font-bold" htmlFor="archive-note">
+        Note (required for “Other”)
+      </label>
+      <input
+        id="archive-note"
+        name="note"
+        className="mb-3 mt-1 block w-full rounded-md border border-grey-tint1 bg-white px-3 py-3 text-base"
+      />
+      <SubmitButton pendingLabel="Archiving…">Archive</SubmitButton>
+    </form>
+  );
+}
+
+export function LiftoffDuplicateGroup({
+  people,
+}: {
+  people: { id: string; name: string; email: string | null; submitted_at: string | null; status: LiftoffStatus }[];
+}) {
+  const [pending, start] = useTransition();
+  const [state, setState] = useState<LiftoffFormState>({});
+  const ids = people.map((p) => p.id);
+  return (
+    <div className="rounded-md border border-grey-tint2 bg-white p-3">
+      <Result state={state} />
+      <ul className="mb-3 space-y-1">
+        {people.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              <Link className="font-bold text-teal-dark underline" href={`/admin/liftoff/${p.id}`}>
+                {p.name}
+              </Link>{" "}
+              <span className="text-xs">
+                {p.email} · submitted {p.submitted_at ? formatDate(p.submitted_at) : "—"} ·{" "}
+                {LIFTOFF_STATUS_LABELS[p.status]}
+              </span>
+            </span>
+            <button
+              type="button"
+              className={smallButton}
+              disabled={pending}
+              onClick={() => start(async () => setState(await keepLiftoffDuplicate(p.id, ids)))}
+            >
+              Keep this one
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        className={smallButton}
+        disabled={pending}
+        onClick={() => start(async () => setState(await dismissLiftoffDuplicates(ids)))}
+      >
+        Not the same person
+      </button>
+    </div>
+  );
+}
+
+export function LiftoffRulesForm({ rules }: { rules: LiftoffRules }) {
+  const [state, action] = useActionState(saveLiftoffRules, {});
+  const input =
+    "mt-1 block w-full rounded-md border border-grey-tint1 bg-white px-3 py-3 text-base";
+  return (
+    <form action={action}>
+      <Result state={state} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <label className="block font-bold" htmlFor="minAge">Minimum age</label>
+          <input id="minAge" name="minAge" type="number" defaultValue={rules.minAge} className={input} />
+        </div>
+        <div>
+          <label className="block font-bold" htmlFor="maxAge">Maximum age</label>
+          <input id="maxAge" name="maxAge" type="number" defaultValue={rules.maxAge} className={input} />
+        </div>
+        <div>
+          <label className="block font-bold" htmlFor="ageAsOf">Age measured on</label>
+          <input id="ageAsOf" name="ageAsOf" type="date" defaultValue={rules.ageAsOf} className={input} />
+          <p className="mt-1 text-xs">The LiftOff start date. Blank = today.</p>
+        </div>
+      </div>
+      <div className="mt-3 mb-3">
+        <label className="block font-bold" htmlFor="localZipPrefixes">
+          “Philly area” zip codes (first 3 digits)
+        </label>
+        <input
+          id="localZipPrefixes"
+          name="localZipPrefixes"
+          defaultValue={rules.localZipPrefixes.join(", ")}
+          className={input}
+        />
+        <p className="mt-1 text-xs">
+          Anyone whose zip starts with something else is flagged. Default covers Philadelphia, the
+          four suburban PA counties, South Jersey and northern Delaware.
+        </p>
+      </div>
+      <SubmitButton pendingLabel="Saving…">Save review rules</SubmitButton>
+    </form>
+  );
+}

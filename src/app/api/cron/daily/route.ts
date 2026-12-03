@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { runDailyReminders } from "@/utils/notify/triggers";
 import { SITE_URL } from "@/utils/origin";
+import { liftoffSyncConfigured, syncLiftoff } from "@/utils/liftoff/sync";
 
 // Daily notification run, called by Vercel Cron (see vercel.json) once a day
 // around 10am Eastern: sends texts parked overnight by the quiet-hours rule,
@@ -27,5 +28,9 @@ export async function GET(request: NextRequest) {
   const origin = SITE_URL;
   const counts = await runDailyReminders(origin);
   console.log("daily reminders", counts);
-  return NextResponse.json({ ok: true, counts });
+
+  // LiftOff: pull the day's Sheet submissions even if nobody opens the list.
+  const liftoff = liftoffSyncConfigured() ? await syncLiftoff() : null;
+  if (liftoff) console.log("liftoff sync", liftoff);
+  return NextResponse.json({ ok: true, counts, liftoff });
 }

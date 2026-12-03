@@ -62,6 +62,12 @@ export default async function AdminLayout({
               </Link>
               <Link
                 className="font-bold text-teal-dark hover:underline"
+                href="/admin/liftoff"
+              >
+                LiftOff
+              </Link>
+              <Link
+                className="font-bold text-teal-dark hover:underline"
                 href="/admin/settings"
               >
                 Settings

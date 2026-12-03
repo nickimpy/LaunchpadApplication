@@ -1,0 +1,218 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { createClient } from "@/utils/supabase/server";
+import { findDuplicateGroups, normName, normPhone, pairKey } from "@/utils/duplicates";
+import { liftoffAge, liftoffFlags, type LiftoffFlag, type LiftoffFlagKind } from "@/utils/liftoff/flags";
+import {
+  DEFAULT_LIFTOFF_RULES,
+  isLiftoffStatus,
+  type LiftoffRules,
+  type LiftoffStatus,
+} from "@/utils/liftoff/options";
+
+// Reads for the LiftOff pages, through the staff member's own session so RLS
+// (admin-only on every liftoff_ table) stays the gatekeeper. ~dozens to a few
+// hundred rows per cycle, so filtering runs in memory like the Foundations list.
+
+const APP_COLUMNS =
+  "id, submission_id, submitted_at, first_name, last_name, preferred_name, email, phone, " +
+  "date_of_birth, education, city, state, zip, answers, missing_from_sheet_at, synced_at, " +
+  "status, status_changed_at, archived_at, archive_reason, archive_note, duplicate_of";
+
+export type LiftoffApp = {
+  id: string;
+  submission_id: string;
+  submitted_at: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  preferred_name: string | null;
+  email: string | null;
+  phone: string | null;
+  date_of_birth: string | null;
+  education: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  answers: Record<string, string>;
+  missing_from_sheet_at: string | null;
+  synced_at: string;
+  status: LiftoffStatus;
+  status_changed_at: string | null;
+  archived_at: string | null;
+  archive_reason: string | null;
+  archive_note: string | null;
+  duplicate_of: string | null;
+};
+
+export type LiftoffRow = LiftoffApp & {
+  name: string;
+  age: number | null;
+  flags: LiftoffFlag[];
+  possibleDuplicate: boolean;
+};
+
+const fullName = (a: { first_name: string | null; last_name: string | null }) =>
+  [a.first_name, a.last_name].filter(Boolean).join(" ") || "(no name)";
+
+export async function getLiftoffRules(): Promise<LiftoffRules> {
+  const supabase = createClient(await cookies());
+  const { data } = await supabase
+    .from("liftoff_settings")
+    .select("value")
+    .eq("key", "rules")
+    .maybeSingle();
+  return { ...DEFAULT_LIFTOFF_RULES, ...((data?.value as Partial<LiftoffRules>) ?? {}) };
+}
+
+/** Same person: same email, or (like Foundations) same DOB + same name or phone. */
+function sameLiftoffApplicant(a: LiftoffApp, b: LiftoffApp): boolean {
+  if (a.email && a.email === b.email) return true;
+  if (!a.date_of_birth || a.date_of_birth !== b.date_of_birth) return false;
+  if (normName(a.first_name ?? "", a.last_name ?? "") === normName(b.first_name ?? "", b.last_name ?? "")) {
+    return true;
+  }
+  const pa = normPhone(a.phone);
+  return pa.length === 10 && pa === normPhone(b.phone);
+}
+
+export type LiftoffView = "active" | "archived";
+
+export type LiftoffFilters = {
+  q: string;
+  status: LiftoffStatus | "";
+  flag: LiftoffFlagKind | "any" | "";
+  view: LiftoffView;
+};
+
+export function parseLiftoffFilters(sp: Record<string, string | string[] | undefined>): LiftoffFilters {
+  const one = (k: string) => {
+    const v = sp[k];
+    return (Array.isArray(v) ? v[0] : v ?? "").trim();
+  };
+  const status = one("status");
+  const flag = one("flag");
+  return {
+    q: one("q"),
+    status: isLiftoffStatus(status) ? status : "",
+    flag: ["age", "advanced_degree", "location", "any"].includes(flag)
+      ? (flag as LiftoffFilters["flag"])
+      : "",
+    view: one("view") === "archived" ? "archived" : "active",
+  };
+}
+
+export async function getLiftoffList(filters: LiftoffFilters) {
+  const supabase = createClient(await cookies());
+  const [rules, appsRes, dismissRes] = await Promise.all([
+    getLiftoffRules(),
+    supabase.from("liftoff_applications").select(APP_COLUMNS).order("submitted_at", { ascending: false }),
+    supabase.from("liftoff_duplicate_dismissals").select("app_a, app_b"),
+  ]);
+  if (appsRes.error) throw new Error(appsRes.error.message);
+  const apps = (appsRes.data ?? []) as unknown as LiftoffApp[];
+  const dismissed = new Set((dismissRes.data ?? []).map((d) => pairKey(d.app_a, d.app_b)));
+
+  const active = apps.filter((a) => !a.archived_at);
+  const duplicateGroups = findDuplicateGroups(active, dismissed, sameLiftoffApplicant);
+  const inGroup = new Set(duplicateGroups.flat().map((a) => a.id));
+
+  const rows: LiftoffRow[] = apps.map((a) => ({
+    ...a,
+    name: fullName(a),
+    age: liftoffAge(a.date_of_birth, rules),
+    flags: liftoffFlags(a, rules),
+    possibleDuplicate: inGroup.has(a.id),
+  }));
+
+  const statusCounts = Object.fromEntries(
+    rows.filter((r) => !r.archived_at).reduce((m, r) => m.set(r.status, (m.get(r.status) ?? 0) + 1), new Map<string, number>()),
+  ) as Partial<Record<LiftoffStatus, number>>;
+
+  const q = filters.q.toLowerCase();
+  const visible = rows.filter((r) => {
+    if (filters.view === "archived" ? !r.archived_at : r.archived_at) return false;
+    if (filters.status && r.status !== filters.status) return false;
+    if (filters.flag === "any" && r.flags.length === 0) return false;
+    if (filters.flag && filters.flag !== "any" && !r.flags.some((f) => f.kind === filters.flag)) return false;
+    if (q) {
+      const hay = [r.name, r.preferred_name, r.email, r.phone, r.city, r.state, r.zip]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  return {
+    rules,
+    rows: visible,
+    counts: {
+      active: rows.filter((r) => !r.archived_at).length,
+      archived: rows.filter((r) => r.archived_at).length,
+      flagged: rows.filter((r) => !r.archived_at && r.flags.length > 0).length,
+      status: statusCounts,
+    },
+    duplicateGroups: duplicateGroups.map((g) => g.map((a) => rowById.get(a.id)!)),
+  };
+}
+
+export type LiftoffNote = { id: string; body: string; createdAt: string; author: string };
+export type LiftoffActivity = { id: number; action: string; actor: string; at: string; after: unknown };
+
+export async function getLiftoffProfile(id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const supabase = createClient(await cookies());
+  const [rules, appRes, notesRes, auditRes] = await Promise.all([
+    getLiftoffRules(),
+    supabase.from("liftoff_applications").select(APP_COLUMNS).eq("id", id).maybeSingle(),
+    supabase
+      .from("liftoff_notes")
+      .select("id, body, created_at, admin_users(email, first_name, last_name)")
+      .eq("application_id", id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("audit_log")
+      .select("id, action, actor_email, created_at, after")
+      .eq("entity_type", "liftoff_application")
+      .eq("entity_id", id)
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+  if (!appRes.data) return null;
+  const app = appRes.data as unknown as LiftoffApp;
+
+  type NoteRow = {
+    id: string;
+    body: string;
+    created_at: string;
+    admin_users: { email: string; first_name: string | null; last_name: string | null } | null;
+  };
+  const notes: LiftoffNote[] = ((notesRes.data ?? []) as unknown as NoteRow[]).map((n) => ({
+    id: n.id,
+    body: n.body,
+    createdAt: n.created_at,
+    author:
+      [n.admin_users?.first_name, n.admin_users?.last_name].filter(Boolean).join(" ") ||
+      n.admin_users?.email ||
+      "Staff",
+  }));
+  const activity: LiftoffActivity[] = (auditRes.data ?? []).map((a) => ({
+    id: a.id as number,
+    action: a.action as string,
+    actor: (a.actor_email as string) ?? "",
+    at: a.created_at as string,
+    after: a.after,
+  }));
+
+  return {
+    app,
+    name: fullName(app),
+    age: liftoffAge(app.date_of_birth, rules),
+    flags: liftoffFlags(app, rules),
+    notes,
+    activity,
+  };
+}
+export type LiftoffProfile = NonNullable<Awaited<ReturnType<typeof getLiftoffProfile>>>;

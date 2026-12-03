@@ -36,9 +36,10 @@ export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${
  * marked "not a duplicate". Connected groups: if A~B and B~C, all three are
  * shown together even if A and C only match through B.
  */
-export function findDuplicateGroups<T extends DupCandidate>(
+export function findDuplicateGroups<T extends { id: string }>(
   people: T[],
   dismissed: Set<string>,
+  same: (a: T, b: T) => boolean = isSamePerson as unknown as (a: T, b: T) => boolean,
 ): T[][] {
   const parent = new Map(people.map((p) => [p.id, p.id]));
   const find = (x: string): string => {
@@ -50,7 +51,7 @@ export function findDuplicateGroups<T extends DupCandidate>(
       const a = people[i];
       const b = people[j];
       if (dismissed.has(pairKey(a.id, b.id))) continue;
-      if (isSamePerson(a, b)) parent.set(find(a.id), find(b.id));
+      if (same(a, b)) parent.set(find(a.id), find(b.id));
     }
   }
   const groups = new Map<string, T[]>();
