@@ -3,7 +3,7 @@
 
 const COLORS = ["#096e80", "#f27e34", "#516c2e", "#87d6e4", "#f8be99", "#67686a"];
 
-export type Slice = { label: string; count: number };
+export type Slice = { label: string; count: number; color?: string };
 
 export function PieChart({ title, slices, note }: { title: string; slices: Slice[]; note?: string }) {
   const total = slices.reduce((n, s) => n + s.count, 0);
@@ -22,7 +22,7 @@ export function PieChart({ title, slices, note }: { title: string; slices: Slice
         <div className="flex flex-wrap items-center gap-6">
           <svg viewBox="0 0 100 100" className="h-32 w-32 shrink-0" aria-hidden="true">
             {slices.map((s, i) => {
-              const color = COLORS[i % COLORS.length];
+              const color = s.color ?? COLORS[i % COLORS.length];
               if (s.count === total) return <circle key={s.label} cx="50" cy="50" r="48" fill={color} />;
               const sweep = (s.count / total) * 2 * Math.PI;
               const d = `M50 50 L${point(starts[i])} A48 48 0 ${sweep > Math.PI ? 1 : 0} 1 ${point(starts[i] + sweep)} Z`;
@@ -34,7 +34,7 @@ export function PieChart({ title, slices, note }: { title: string; slices: Slice
               <li key={s.label} className="flex items-center gap-3">
                 <span
                   className="inline-block h-3 w-3 shrink-0 rounded-sm"
-                  style={{ background: COLORS[i % COLORS.length] }}
+                  style={{ background: s.color ?? COLORS[i % COLORS.length] }}
                 />
                 <span>
                   <strong>{s.label}</strong> — {s.count} ({Math.round((s.count / total) * 100)}%)

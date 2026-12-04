@@ -110,9 +110,14 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
 
       <div className="mb-6 grid gap-6 md:grid-cols-2">
         <PieChart
+          title="Bachelor’s degree"
+          slices={charts.degree}
+          note="Applicants not archived or denied. A Master’s or PhD counts as having a bachelor’s."
+        />
+        <PieChart
           title="Gender"
           slices={charts.gender}
-          note="All applicants except archived ones. For reporting only — never used in review."
+          note="Applicants not archived or denied. For reporting only — never used in review."
         />
       </div>
 

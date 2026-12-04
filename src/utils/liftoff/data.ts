@@ -103,19 +103,36 @@ export function parseLiftoffFilters(sp: Record<string, string | string[] | undef
 }
 
 /**
- * Count the answers to one single-choice question (found by the start of its
- * Sheet header), biggest first, with blanks as "No answer".
+ * Gender and degree mix of the applicant pool: not archived, not denied.
+ * Gender is for reporting only (never used in review).
  */
-function breakdown(apps: LiftoffApp[], headerStart: string) {
-  const counts = new Map<string, number>();
-  for (const a of apps) {
-    const key = Object.keys(a.answers).find((h) => h.trim().toLowerCase().startsWith(headerStart));
-    const v = (key && a.answers[key]?.trim()) || "No answer";
-    counts.set(v, (counts.get(v) ?? 0) + 1);
-  }
-  return [...counts]
+function liftoffMix(apps: LiftoffApp[]) {
+  const pool = apps.filter((a) => !a.archived_at && a.status !== "denied");
+  const tally = (label: (a: LiftoffApp) => string) => {
+    const m = new Map<string, number>();
+    for (const a of pool) m.set(label(a), (m.get(label(a)) ?? 0) + 1);
+    return m;
+  };
+  const genderKey = (a: LiftoffApp) =>
+    Object.keys(a.answers).find((h) => h.trim().toLowerCase().startsWith("what gender identity"));
+  const g = tally((a) => {
+    const k = genderKey(a);
+    return (k && a.answers[k]?.trim()) || "No answer";
+  });
+  const gender = [...g]
     .map(([label, count]) => ({ label, count }))
     .sort((x, y) => (x.label === "No answer" ? 1 : y.label === "No answer" ? -1 : y.count - x.count));
+
+  // Bachelor's or higher (a Master's/PhD counts as having a bachelor's).
+  const d = tally((a) =>
+    !a.education ? "No answer" : /bachelor|advanced degree|master|ph\.?d/i.test(a.education) ? "has" : "not",
+  );
+  const degree = [
+    { label: "Has a bachelor’s (or higher)", count: d.get("has") ?? 0, color: "#096e80" },
+    { label: "No bachelor’s", count: d.get("not") ?? 0, color: "#f27e34" },
+    { label: "No answer", count: d.get("No answer") ?? 0, color: "#e6e7e8" },
+  ].filter((x) => x.count > 0);
+  return { gender, degree };
 }
 
 export async function getLiftoffList(filters: LiftoffFilters) {
@@ -175,10 +192,7 @@ export async function getLiftoffList(filters: LiftoffFilters) {
       status: statusCounts,
     },
     duplicateGroups: duplicateGroups.map((g) => g.map((a) => rowById.get(a.id)!)),
-    // Every applicant not archived (denied included) — the whole pool.
-    charts: {
-      gender: breakdown(active, "what gender identity"),
-    },
+    charts: liftoffMix(apps),
   };
 }
 
