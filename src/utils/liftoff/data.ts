@@ -133,6 +133,9 @@ export async function getLiftoffList(filters: LiftoffFilters) {
   const visible = rows.filter((r) => {
     if (filters.view === "archived" ? !r.archived_at : r.archived_at) return false;
     if (filters.status && r.status !== filters.status) return false;
+    // Denied applicants drop out of the working list. They're still one click
+    // away (the Denied tile), and a search still finds them.
+    if (!filters.status && !q && filters.view === "active" && r.status === "denied") return false;
     if (filters.flag === "any" && r.flags.length === 0) return false;
     if (filters.flag && filters.flag !== "any" && !r.flags.some((f) => f.kind === filters.flag)) return false;
     if (q) {
@@ -150,9 +153,9 @@ export async function getLiftoffList(filters: LiftoffFilters) {
     rules,
     rows: visible,
     counts: {
-      active: rows.filter((r) => !r.archived_at).length,
+      active: rows.filter((r) => !r.archived_at && r.status !== "denied").length,
       archived: rows.filter((r) => r.archived_at).length,
-      flagged: rows.filter((r) => !r.archived_at && r.flags.length > 0).length,
+      flagged: rows.filter((r) => !r.archived_at && r.status !== "denied" && r.flags.length > 0).length,
       status: statusCounts,
     },
     duplicateGroups: duplicateGroups.map((g) => g.map((a) => rowById.get(a.id)!)),

@@ -90,7 +90,7 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
           className="rounded-lg border border-grey-tint2 bg-white p-3 shadow-sm hover:border-teal-dark"
         >
           <span className="block text-2xl font-bold">{counts.active}</span>
-          <span className="text-xs">All active</span>
+          <span className="text-xs">All active (not denied)</span>
         </Link>
         {LIFTOFF_STATUSES.map((s) => (
           <Link
