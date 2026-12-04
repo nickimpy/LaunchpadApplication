@@ -32,7 +32,8 @@ const STATUS_TEXT_STYLES: Record<string, string> = {
 
 function stepLabel(step: StepView): string {
   const parts = [`Step ${step.number}: ${step.name}`];
-  if (step.locked) parts.push("locked until Step 1 is complete");
+  if (step.opensOn) parts.push(`not open yet, opens ${formatDeadline(step.opensOn)}`);
+  else if (step.locked) parts.push("locked until Step 1 is complete");
   else parts.push(STATUS_LABELS[step.status]);
   if (step.owner === "staff") parts.push("completed by Launchpad staff");
   return parts.join(" — ");
@@ -178,9 +179,11 @@ export function StepNav({
                     className={`flex items-center gap-1 text-xs ${step.locked ? "text-grey" : (STATUS_TEXT_STYLES[step.status] ?? "text-grey")}`}
                   >
                     {step.locked && <LockIcon />}
-                    {step.locked
-                      ? "Locked until Step 1 is complete"
-                      : STATUS_LABELS[step.status]}
+                    {step.opensOn
+                      ? `Opens ${formatDeadline(step.opensOn)}`
+                      : step.locked
+                        ? "Locked until Step 1 is complete"
+                        : STATUS_LABELS[step.status]}
                     {!step.locked && step.owner === "staff" && " · Staff only"}
                   </span>
                   {step.deadline && (

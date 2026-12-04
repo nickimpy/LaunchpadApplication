@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getPortalData, setStepStatus } from "@/utils/step-engine";
 import { isC2LStep, type C2LState } from "@/utils/c2l-options";
+import { formatDeadline } from "@/utils/steps";
 
 // Only reachable through a tampered or stale form (a step number that isn't
 // 5 or 6), so it says to reload rather than "try again".
@@ -34,6 +35,9 @@ export async function reportC2LStep(
 
   const step = portal.steps.find((s) => s.number === stepNumber);
   if (!step) return { error: GENERIC };
+  if (step.opensOn) {
+    return { error: `C2LPHL applications aren't open yet — this step opens ${formatDeadline(step.opensOn)}.` };
+  }
   if (step.locked) return { error: "Complete Step 1 to unlock this step." };
 
   // Staff verification is final from the student's side. RLS still permits

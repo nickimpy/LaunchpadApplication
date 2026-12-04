@@ -15,6 +15,8 @@ export type SettingField = {
   help?: string;
   /** Long, legally meaningful text: show a stronger warning. */
   legal?: boolean;
+  /** May be left blank (dates are otherwise required). */
+  optional?: boolean;
 };
 
 export type SettingGroup = { title: string; intro?: string; fields: SettingField[] };
@@ -66,9 +68,16 @@ export const SETTING_GROUPS: SettingGroup[] = [
     ],
   },
   {
-    title: "C2LPHL links",
-    intro: "Leave blank to use c2lphl.org.",
+    title: "C2LPHL",
+    intro: "Leave the links blank to use c2lphl.org.",
     fields: [
+      {
+        key: "c2l_opens_date",
+        label: "C2LPHL opens on",
+        kind: "date",
+        optional: true,
+        help: "Until this date, Steps 5 and 6 show “Opens [date]” and can't be started. Leave blank to keep them open.",
+      },
       { key: "c2l_application_url", label: "Step 5 link (C2LPHL application)", kind: "url" },
       { key: "c2l_documents_url", label: "Step 6 link (C2LPHL documents)", kind: "url" },
     ],

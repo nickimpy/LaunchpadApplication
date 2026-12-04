@@ -228,6 +228,11 @@ export function studentAllowedStatuses(stepNumber: number): StepStatus[] {
 export type StepView = StepMeta & {
   status: StepStatus;
   locked: boolean;
+  /**
+   * Steps 5–6 only: the date C2LPHL opens (YYYY-MM-DD), while it's still in
+   * the future. The step is also `locked` until then.
+   */
+  opensOn: string | null;
   /** ISO date (YYYY-MM-DD) from cycle_settings.step_deadlines, if set. */
   deadline: string | null;
 };

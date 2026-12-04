@@ -121,7 +121,7 @@ export const getPortalData = cache(async (): Promise<PortalData | null> => {
     .from("cycle_settings")
     .select("key, value")
     .eq("cycle_id", cycle.id)
-    .in("key", ["step_deadlines", "contact_email", "cohort_label"]);
+    .in("key", ["step_deadlines", "contact_email", "cohort_label", "c2l_opens_date"]);
   const settings = new Map(settingRows?.map((r) => [r.key, r.value]) ?? []);
   const deadlines = (settings.get("step_deadlines") ?? {}) as Record<
     string,
@@ -160,12 +160,28 @@ export const getPortalData = cache(async (): Promise<PortalData | null> => {
     ? { reason: (releaseRow.archive_reason as string | null) ?? null }
     : null;
 
+  // C2LPHL opens on its own schedule (usually March). Until the date staff
+  // set in Settings, Steps 5–6 are closed so students don't go looking for an
+  // application that doesn't exist yet. Compared as Philadelphia dates.
+  const c2lOpens = settings.get("c2l_opens_date");
+  const todayEt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  const c2lClosed =
+    typeof c2lOpens === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c2lOpens) && todayEt < c2lOpens;
+
   const steps: StepView[] = STEPS.map((base) => {
     const meta = selfRelease ? withSelfRelease(base) : base;
+    const status = statusByStep.get(meta.number) ?? "not_started";
+    // Never close a step a student already reported or staff already verified.
+    const opensOn =
+      c2lClosed && (meta.number === 5 || meta.number === 6) &&
+      (status === "not_started" || status === "in_progress")
+        ? (c2lOpens as string)
+        : null;
     return {
       ...meta,
-      status: statusByStep.get(meta.number) ?? "not_started",
-      locked: isStepLocked(meta.number, step1Status),
+      status,
+      opensOn,
+      locked: Boolean(opensOn) || isStepLocked(meta.number, step1Status),
       deadline: deadlines[String(meta.number)] ?? null,
     };
   });

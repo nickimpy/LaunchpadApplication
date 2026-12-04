@@ -202,7 +202,11 @@ export default async function StepPage({ params }: { params: Params }) {
         <span
           className={`rounded-full px-3 py-1 text-xs font-bold ${BADGE_STYLES[step.status]}`}
         >
-          {step.locked ? "Locked" : STATUS_LABELS[step.status]}
+          {step.opensOn
+            ? `Opens ${formatDeadline(step.opensOn)}`
+            : step.locked
+              ? "Locked"
+              : STATUS_LABELS[step.status]}
         </span>
         <span className="text-xs">
           {step.deadline
@@ -218,6 +222,21 @@ export default async function StepPage({ params }: { params: Params }) {
 
       {step.number === 1 ? (
         <Step1Form data={(await getStep1Data())!} />
+      ) : step.opensOn ? (
+        <div className="rounded-lg border border-grey-tint2 bg-grey-tint3 p-6">
+          <h2 className="mb-3 text-lg font-bold">
+            Not open yet — this step opens {formatDeadline(step.opensOn)}
+          </h2>
+          <p className="mb-3">
+            C2LPHL (Career Connected Learning PHL) hasn&apos;t opened its
+            application yet, so there&apos;s nothing to do here right now.
+            Please don&apos;t look for it on their website until then.
+          </p>
+          <p>
+            We&apos;ll email you when it opens, with exactly what to do. In the
+            meantime, focus on the other steps.
+          </p>
+        </div>
       ) : step.locked ? (
         <div className="rounded-lg border border-grey-tint2 bg-grey-tint3 p-6">
           <h2 className="mb-3 text-lg font-bold">

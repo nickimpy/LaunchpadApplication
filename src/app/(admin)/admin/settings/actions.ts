@@ -49,7 +49,7 @@ export async function saveSettings(
       if (e) errors[f.key] = e;
     } else if (f.kind === "url" && v && !/^https:\/\/\S+$/i.test(v)) {
       errors[f.key] = "Enter a full web address starting with https://";
-    } else if (f.kind === "date" && !DATE_RE.test(v)) {
+    } else if (f.kind === "date" && !(f.optional && !v) && !DATE_RE.test(v)) {
       errors[f.key] = "Choose a date.";
     } else if (f.kind === "number") {
       const n = Number(v);
