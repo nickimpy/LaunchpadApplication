@@ -1,0 +1,107 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+// The admin header's three areas, shown as tabs so it's always clear which
+// program you're working in: Foundations (teal), LiftOff (orange), and the
+// staff-wide Admin pages (grey). Colour is never the only cue — each tab has
+// a visible name and the current one is marked aria-current.
+
+type Area = "foundations" | "liftoff" | "admin";
+
+const AREAS: {
+  key: Area;
+  label: string;
+  links: { href: string; label: string; superOnly?: boolean }[];
+  tab: string;
+  activeTab: string;
+  band: string;
+}[] = [
+  {
+    key: "foundations",
+    label: "Foundations",
+    links: [
+      { href: "/admin", label: "Dashboard" },
+      { href: "/admin/applicants", label: "Applicants" },
+    ],
+    tab: "bg-teal-tint3/30 hover:bg-teal-tint3/60",
+    activeTab: "bg-teal-tint3 border-teal-dark",
+    band: "bg-teal-dark",
+  },
+  {
+    key: "liftoff",
+    label: "LiftOff",
+    links: [{ href: "/admin/liftoff", label: "Applications" }],
+    tab: "bg-orange-tint3/30 hover:bg-orange-tint3/60",
+    activeTab: "bg-orange-tint3 border-orange-dark",
+    band: "bg-orange",
+  },
+  {
+    key: "admin",
+    label: "Admin",
+    links: [
+      { href: "/admin/settings", label: "Settings" },
+      { href: "/admin/staff", label: "Staff", superOnly: true },
+    ],
+    tab: "bg-grey-tint3/40 hover:bg-grey-tint3/70",
+    activeTab: "bg-grey-tint3 border-grey",
+    band: "bg-grey",
+  },
+];
+
+function areaOf(path: string): Area {
+  if (path.startsWith("/admin/liftoff")) return "liftoff";
+  if (path.startsWith("/admin/settings") || path.startsWith("/admin/staff")) return "admin";
+  return "foundations"; // dashboard, applicants, documents, duplicates
+}
+
+function linkActive(path: string, href: string) {
+  if (href === "/admin") return path === "/admin";
+  return path === href || path.startsWith(`${href}/`);
+}
+
+export function AdminNav({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const path = usePathname();
+  const current = areaOf(path);
+  return (
+    <nav aria-label="Admin sections" className="flex flex-wrap items-end gap-1">
+      {AREAS.map((area) => {
+        const active = area.key === current;
+        const links = area.links.filter((l) => !l.superOnly || isSuperAdmin);
+        return (
+          <div
+            key={area.key}
+            className={`rounded-t-lg border-b-4 px-3 pb-2 pt-1 ${
+              active ? area.activeTab : `border-transparent ${area.tab}`
+            }`}
+          >
+            <span className="block text-xs font-bold uppercase tracking-wide text-grey">{area.label}</span>
+            <span className="flex gap-3">
+              {links.map((l) => {
+                const on = linkActive(path, l.href);
+                return (
+                  <Link
+                    key={l.href}
+                    href={l.href}
+                    aria-current={on ? "page" : undefined}
+                    className={`font-bold text-teal-dark hover:underline ${on ? "underline decoration-2 underline-offset-4" : ""}`}
+                  >
+                    {l.label}
+                  </Link>
+                );
+              })}
+            </span>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Thin coloured band under the header in the current area's colour. */
+export function AdminAreaBand() {
+  const current = areaOf(usePathname());
+  const area = AREAS.find((a) => a.key === current)!;
+  return <div aria-hidden="true" className={`h-1 ${area.band}`} />;
+}

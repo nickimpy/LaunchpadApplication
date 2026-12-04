@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { getAdminUser, hasStudentRecord } from "@/utils/admin";
 import { logout } from "@/app/(portal)/profile/actions";
+import { AdminAreaBand, AdminNav } from "@/components/admin/admin-nav";
 
 // Auth gate lives HERE (server layout), matching (auth)/ and (portal)/.
 // src/proxy.ts only refreshes the session cookie — never gate routes there.
@@ -38,10 +39,10 @@ export default async function AdminLayout({
         Skip to content
       </a>
 
-      <header className="border-b border-grey-tint2 bg-white px-6 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-6">
-            <Link href="/admin" aria-label="Launchpad admin home">
+      <header className="bg-white px-6 pt-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end gap-6">
+            <Link href="/admin" className="pb-3" aria-label="Launchpad admin home">
               <Image
                 src="/brand/launchpad-logo-main-color.svg"
                 alt="Launchpad Philly"
@@ -50,40 +51,10 @@ export default async function AdminLayout({
                 priority
               />
             </Link>
-            <nav aria-label="Admin sections" className="flex flex-wrap gap-6">
-              <Link className="font-bold text-teal-dark hover:underline" href="/admin">
-                Dashboard
-              </Link>
-              <Link
-                className="font-bold text-teal-dark hover:underline"
-                href="/admin/applicants"
-              >
-                Applicants
-              </Link>
-              <Link
-                className="font-bold text-teal-dark hover:underline"
-                href="/admin/liftoff"
-              >
-                LiftOff
-              </Link>
-              <Link
-                className="font-bold text-teal-dark hover:underline"
-                href="/admin/settings"
-              >
-                Settings
-              </Link>
-              {admin.isSuperAdmin && (
-                <Link
-                  className="font-bold text-teal-dark hover:underline"
-                  href="/admin/staff"
-                >
-                  Staff
-                </Link>
-              )}
-            </nav>
+            <AdminNav isSuperAdmin={admin.isSuperAdmin} />
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 pb-3">
             <span className="text-xs">
               {admin.displayName}
               {admin.isSuperAdmin && (
@@ -112,6 +83,7 @@ export default async function AdminLayout({
           </div>
         </div>
       </header>
+      <AdminAreaBand />
 
       <main id="admin-content" className="mx-auto w-full max-w-7xl flex-1 px-6 py-9">
         {children}
