@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLiftoffProfile } from "@/utils/liftoff/data";
+import { getApplicantFiles, type ApplicantFile } from "@/utils/liftoff/files";
+import { liftoffSyncConfigured } from "@/utils/liftoff/sync";
 import { LIFTOFF_STATUS_LABELS } from "@/utils/liftoff/options";
 import { formatDate, formatDateTime } from "@/utils/dates";
 import {
   LiftoffArchivePanel,
+  LiftoffFileViewer,
   LiftoffNotes,
   StatusForm,
 } from "@/components/admin/liftoff-forms";
@@ -53,7 +56,7 @@ const SECTIONS: { title: string; starts: string[]; collapsed?: boolean; note?: s
     starts: ["in around 150 words, why", "in around 150 words, describe"],
   },
   {
-    title: "Files (open in JotForm — sign in required)",
+    title: "JotForm file links (sign in to JotForm required)",
     starts: ["please upload your resume", "upload your unofficial"],
   },
   {
@@ -115,6 +118,20 @@ export default async function LiftoffProfilePage({ params }: { params: Params })
   const profile = await getLiftoffProfile(id);
   if (!profile) notFound();
   const { app, flags } = profile;
+
+  // Resume/transcript from the LiftOff Drive folder. A Drive problem shows as
+  // a message in the card — it never takes the profile down.
+  let files: ApplicantFile[] = [];
+  let filesError = "";
+  if (liftoffSyncConfigured()) {
+    try {
+      files = await getApplicantFiles(app);
+    } catch (e) {
+      filesError = e instanceof Error ? e.message : "Couldn't reach Google Drive.";
+    }
+  } else {
+    filesError = "Google isn't connected yet.";
+  }
 
   const entries = Object.entries(app.answers);
   const used = new Set<string>();
@@ -187,6 +204,21 @@ export default async function LiftoffProfilePage({ params }: { params: Params })
               <p className="mt-3 text-xs">Flags prompt a closer look; they don’t change status. Note what you decide below.</p>
             </section>
           )}
+
+          <Card title="Resume & transcript">
+            {filesError ? (
+              <p className="text-xs">Files couldn’t be loaded: {filesError}</p>
+            ) : files.length === 0 ? (
+              <p className="text-xs">
+                No files for this applicant in the LiftOff Drive folder (matched by name and date of
+                birth). Submissions from before the Drive integration only have JotForm links, below.
+              </p>
+            ) : (
+              <LiftoffFileViewer
+                files={files.map((f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, kind: f.kind }))}
+              />
+            )}
+          </Card>
 
           {sections.map((s) =>
             s.items.length === 0 ? null : s.collapsed ? (

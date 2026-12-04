@@ -26,6 +26,16 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: SECURITY_HEADERS },
       // Token-bearing parent form: send no referrer at all from these pages.
       { source: "/parent/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      // LiftOff resume/transcript viewer: the profile page shows these files in
+      // a frame, so they (only) may be framed by our own pages. Listed after
+      // the catch-all so these two values win.
+      {
+        source: "/admin/liftoff/files/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      },
     ];
   },
   experimental: {

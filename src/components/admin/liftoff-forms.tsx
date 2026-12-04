@@ -261,3 +261,77 @@ export function LiftoffRulesForm({ rules }: { rules: LiftoffRules }) {
     </form>
   );
 }
+
+const FILE_KIND_LABELS = { resume: "Resume", transcript: "Transcript", file: "File" } as const;
+const SHOWABLE = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.google-apps.document",
+];
+const WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/**
+ * Resume/transcript viewer: pick a file, see it right on the profile. Files
+ * stream through /admin/liftoff/files/[id] (staff-only) from the LiftOff
+ * Drive folder, so nobody needs a JotForm or Drive login.
+ */
+export function LiftoffFileViewer({
+  files,
+}: {
+  files: { id: string; name: string; mimeType: string; kind: keyof typeof FILE_KIND_LABELS }[];
+}) {
+  const [selected, setSelected] = useState(files[0]?.id ?? "");
+  const file = files.find((f) => f.id === selected);
+  const src = file ? `/admin/liftoff/files/${encodeURIComponent(file.id)}` : "";
+  const showable = file ? SHOWABLE.includes(file.mimeType) : false;
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-3" role="group" aria-label="Files">
+        {files.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={f.id === selected}
+            onClick={() => setSelected(f.id)}
+            className={`rounded-md border px-3 py-1 text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-dark ${
+              f.id === selected
+                ? "border-teal-dark bg-teal-dark text-white"
+                : "border-grey-tint1 bg-white text-teal-dark hover:bg-grey-tint4"
+            }`}
+          >
+            {FILE_KIND_LABELS[f.kind]}: {f.name}
+          </button>
+        ))}
+      </div>
+      {file && (
+        <>
+          <p className="mb-3 flex flex-wrap gap-3 text-xs">
+            <a className="font-bold text-teal-dark underline" href={src} target="_blank" rel="noreferrer">
+              Open in a new tab
+            </a>
+            <a className="font-bold text-teal-dark underline" href={`${src}?download=1`}>
+              Download
+            </a>
+          </p>
+          {showable ? (
+            <iframe
+              key={file.id}
+              src={src}
+              title={`${FILE_KIND_LABELS[file.kind]}: ${file.name}`}
+              // Word files arrive as converted HTML: no scripts, no navigation.
+              sandbox={file.mimeType === WORD ? "allow-popups allow-popups-to-escape-sandbox" : undefined}
+              className="h-[75vh] w-full rounded-md border border-grey-tint2 bg-white"
+            />
+          ) : (
+            <p className="text-xs">This file type can’t be shown in the page — use Download.</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

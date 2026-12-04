@@ -154,3 +154,13 @@ export function parseLiftoffSheet(values: string[][]): {
   }
   return { rows, skipped, missingColumns };
 }
+
+/**
+ * JotForm's Drive integration names each submission folder "First Last
+ * MM-DD-YYYY" (name + date of birth). → { name, dob: YYYY-MM-DD }, or null.
+ */
+export function parseDriveFolderTitle(title: string): { name: string; dob: string } | null {
+  const m = /^(.*?)\s+(\d{1,2})-(\d{1,2})-(\d{4})(?:\s*\(\d+\))?\s*$/.exec(title.trim());
+  if (!m) return null;
+  return { name: m[1].trim(), dob: `${m[4]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` };
+}

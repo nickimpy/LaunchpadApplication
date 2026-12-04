@@ -66,6 +66,11 @@ export const DEFAULT_LIFTOFF_RULES: LiftoffRules = {
 /** The JotForm → Sheet the dashboard reads. Not secret; env can override. */
 export const DEFAULT_LIFTOFF_SHEET_ID = "11wJ8_193coXExJerZSk34uUxcfou6seROgL77W-df-Y";
 export const DEFAULT_LIFTOFF_SHEET_TAB = "Form responses";
+/**
+ * The Drive folder JotForm's Google Drive integration uploads into: one
+ * subfolder per submission, titled "First Last MM-DD-YYYY". Env can override.
+ */
+export const DEFAULT_LIFTOFF_DRIVE_FOLDER_ID = "1Iu0fmjb332_oDH42oCSE-NEgkU0PDmX0";
 
 /** Re-read the Sheet when the list is opened if the last sync is older than this. */
 export const LIFTOFF_SYNC_STALE_MS = 5 * 60 * 1000;

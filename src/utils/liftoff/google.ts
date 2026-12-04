@@ -2,7 +2,7 @@ import "server-only";
 import { createSign } from "node:crypto";
 
 // Minimal Google service-account client: signs a JWT with the account's key,
-// trades it for an access token, and reads a Sheet range. No SDK — this is
+// trades it for an access token, and reads a Sheet range or Drive files. No SDK — this is
 // the whole of what we need, and it keeps the bundle and the dependency list
 // small.
 //
@@ -40,7 +40,12 @@ async function accessToken(sa: ServiceAccount): Promise<string> {
   const claims = b64url(
     JSON.stringify({
       iss: sa.client_email,
-      scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+      // Read-only, both: the LiftOff Sheet, and the Drive folder JotForm
+      // uploads resumes/transcripts into. Neither scope can change anything.
+      scope: [
+        "https://www.googleapis.com/auth/spreadsheets.readonly",
+        "https://www.googleapis.com/auth/drive.readonly",
+      ].join(" "),
       aud: "https://oauth2.googleapis.com/token",
       iat: now,
       exp: now + 3600,
@@ -85,4 +90,67 @@ export async function readSheetTab(sheetId: string, tab: string): Promise<string
   if (!res.ok) throw new Error(`Couldn't read the Sheet (Google error ${res.status}).`);
   const body = (await res.json()) as { values?: string[][] };
   return body.values ?? [];
+}
+
+export type DriveFile = {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  modifiedTime?: string;
+  parents?: string[];
+};
+
+async function driveFetch(path: string, init?: RequestInit): Promise<Response> {
+  const sa = serviceAccount();
+  if (!sa) throw new Error("Google isn't connected yet (GOOGLE_SERVICE_ACCOUNT_JSON is not set).");
+  const token = await accessToken(sa);
+  const res = await fetch(`https://www.googleapis.com/drive/v3/${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (res.status === 403) {
+    const body = await res.text();
+    if (/has not been used|is disabled|accessNotConfigured/i.test(body)) {
+      throw new Error("The Google Drive API isn't turned on for the service account's Cloud project yet.");
+    }
+    throw new Error(`Google Drive refused access (the folder may not be shared with ${sa.client_email}).`);
+  }
+  if (res.status === 404) throw new Error(`Not found in Drive, or not shared with ${sa.client_email}.`);
+  if (!res.ok) throw new Error(`Google Drive error ${res.status}.`);
+  return res;
+}
+
+const FILE_FIELDS = "id,name,mimeType,size,modifiedTime,parents";
+
+/** Files matching a Drive search query (https://developers.google.com/drive/api/guides/search-files). */
+export async function driveList(q: string): Promise<DriveFile[]> {
+  const params = new URLSearchParams({
+    q,
+    fields: `files(${FILE_FIELDS})`,
+    pageSize: "100",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+  });
+  const res = await driveFetch(`files?${params}`);
+  return ((await res.json()) as { files?: DriveFile[] }).files ?? [];
+}
+
+export async function driveGet(fileId: string): Promise<DriveFile> {
+  const params = new URLSearchParams({ fields: FILE_FIELDS, supportsAllDrives: "true" });
+  const res = await driveFetch(`files/${encodeURIComponent(fileId)}?${params}`);
+  return (await res.json()) as DriveFile;
+}
+
+/** File bytes. Google-native Docs are exported as PDF. */
+export async function driveDownload(file: DriveFile): Promise<{ bytes: ArrayBuffer; mimeType: string }> {
+  if (file.mimeType === "application/vnd.google-apps.document") {
+    const res = await driveFetch(
+      `files/${encodeURIComponent(file.id)}/export?mimeType=application%2Fpdf`,
+    );
+    return { bytes: await res.arrayBuffer(), mimeType: "application/pdf" };
+  }
+  const res = await driveFetch(`files/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`);
+  return { bytes: await res.arrayBuffer(), mimeType: file.mimeType };
 }
