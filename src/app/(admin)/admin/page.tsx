@@ -45,10 +45,11 @@ async function getMix(applicationIds: string[]) {
   const genderCounts = new Map<string, number>();
   for (const id of applicationIds) {
     if (denied.has(id)) continue;
-    const g = genderOf.get(id) || "Not answered yet";
+    const g = genderOf.get(id);
+    if (!g) continue; // not answered yet — left out of the chart
     genderCounts.set(g, (genderCounts.get(g) ?? 0) + 1);
   }
-  const order = [...GENDER_OPTIONS, "Not answered yet"] as string[];
+  const order = [...GENDER_OPTIONS] as string[];
   const gender = [...genderCounts]
     .map(([label, count]) => ({ label, count }))
     .sort((a, b) => (order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99));
@@ -59,8 +60,6 @@ async function getMix(applicationIds: string[]) {
     pathwayCounts.set(v, (pathwayCounts.get(v) ?? 0) + 1);
   }
   const pathway: Slice[] = PATHWAYS.map((p) => ({ label: p.label, color: p.color, count: pathwayCounts.get(p.value) ?? 0 }));
-  const unanswered = [...pathwayCounts].filter(([v]) => !PATHWAYS.some((p) => p.value === v)).reduce((n, [, c]) => n + c, 0);
-  if (unanswered) pathway.push({ label: "Not answered yet", color: "#e6e7e8", count: unanswered });
 
   return { gender, pathway: pathway.filter((p) => p.count > 0) };
 }
@@ -232,12 +231,12 @@ export default async function AdminDashboard() {
         <PieChart
           title="EL vs. coding interest"
           slices={mix.pathway}
-          note="Step 1 pathway question, all active applicants."
+          note="Step 1 pathway question, active applicants who’ve answered it."
         />
         <PieChart
           title="Gender"
           slices={mix.gender}
-          note="Active applicants, not counting denied. For reporting only — never used in review."
+          note="Active applicants who’ve answered, not counting denied. For reporting only — never used in review."
         />
       </div>
 

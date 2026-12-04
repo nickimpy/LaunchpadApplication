@@ -120,8 +120,9 @@ function liftoffMix(apps: LiftoffApp[]) {
     return (k && a.answers[k]?.trim()) || "No answer";
   });
   const gender = [...g]
+    .filter(([label]) => label !== "No answer")
     .map(([label, count]) => ({ label, count }))
-    .sort((x, y) => (x.label === "No answer" ? 1 : y.label === "No answer" ? -1 : y.count - x.count));
+    .sort((x, y) => y.count - x.count);
 
   // Bachelor's or higher (a Master's/PhD counts as having a bachelor's).
   const d = tally((a) =>
@@ -130,7 +131,6 @@ function liftoffMix(apps: LiftoffApp[]) {
   const degree = [
     { label: "Has a bachelor’s (or higher)", count: d.get("has") ?? 0, color: "#096e80" },
     { label: "No bachelor’s", count: d.get("not") ?? 0, color: "#f27e34" },
-    { label: "No answer", count: d.get("No answer") ?? 0, color: "#e6e7e8" },
   ].filter((x) => x.count > 0);
   return { gender, degree };
 }
