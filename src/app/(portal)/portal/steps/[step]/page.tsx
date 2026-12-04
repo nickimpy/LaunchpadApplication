@@ -233,8 +233,9 @@ export default async function StepPage({ params }: { params: Params }) {
             Please don&apos;t look for it on their website until then.
           </p>
           <p>
-            We&apos;ll email you when it opens, with exactly what to do. In the
-            meantime, focus on the other steps.
+            Come back here on {formatDeadline(step.opensOn)} and this step will
+            show you exactly what to do. In the meantime, focus on the other
+            steps.
           </p>
         </div>
       ) : step.locked ? (
