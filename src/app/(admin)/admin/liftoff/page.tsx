@@ -12,6 +12,7 @@ import {
   LiftoffRulesForm,
   SyncButton,
 } from "@/components/admin/liftoff-forms";
+import { PieChart } from "@/components/admin/pie-chart";
 import { SelectAllCheckbox } from "@/components/admin/liftoff-email-forms";
 
 export const metadata: Metadata = { title: "LiftOff — Launchpad Admin" };
@@ -35,7 +36,7 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
   const configured = liftoffSyncConfigured();
   // Opening the list pulls new submissions if the last sync is >5 min old.
   const sync = configured ? await syncIfStale() : await lastSync();
-  const { rows, counts, duplicateGroups, rules } = await getLiftoffList(filters);
+  const { rows, counts, duplicateGroups, rules, charts } = await getLiftoffList(filters);
 
   const chip = (active: boolean) =>
     `rounded-full px-3 py-1 text-xs font-bold ${
@@ -106,6 +107,14 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
           </Link>
         ))}
       </nav>
+
+      <div className="mb-6 grid gap-6 md:grid-cols-2">
+        <PieChart
+          title="Gender"
+          slices={charts.gender}
+          note="All applicants except archived ones. For reporting only — never used in review."
+        />
+      </div>
 
       {duplicateGroups.length > 0 && filters.view === "active" && (
         <section className="mb-6 rounded-lg border border-orange-dark bg-orange-tint3 p-6">

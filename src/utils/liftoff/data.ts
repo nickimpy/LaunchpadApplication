@@ -102,6 +102,22 @@ export function parseLiftoffFilters(sp: Record<string, string | string[] | undef
   };
 }
 
+/**
+ * Count the answers to one single-choice question (found by the start of its
+ * Sheet header), biggest first, with blanks as "No answer".
+ */
+function breakdown(apps: LiftoffApp[], headerStart: string) {
+  const counts = new Map<string, number>();
+  for (const a of apps) {
+    const key = Object.keys(a.answers).find((h) => h.trim().toLowerCase().startsWith(headerStart));
+    const v = (key && a.answers[key]?.trim()) || "No answer";
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([label, count]) => ({ label, count }))
+    .sort((x, y) => (x.label === "No answer" ? 1 : y.label === "No answer" ? -1 : y.count - x.count));
+}
+
 export async function getLiftoffList(filters: LiftoffFilters) {
   const supabase = createClient(await cookies());
   const [rules, appsRes, dismissRes] = await Promise.all([
@@ -159,6 +175,10 @@ export async function getLiftoffList(filters: LiftoffFilters) {
       status: statusCounts,
     },
     duplicateGroups: duplicateGroups.map((g) => g.map((a) => rowById.get(a.id)!)),
+    // Every applicant not archived (denied included) — the whole pool.
+    charts: {
+      gender: breakdown(active, "what gender identity"),
+    },
   };
 }
 
