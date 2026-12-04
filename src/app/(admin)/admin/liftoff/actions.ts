@@ -15,6 +15,8 @@ import {
   type LiftoffRules,
 } from "@/utils/liftoff/options";
 import type { LiftoffFormState } from "@/utils/liftoff/form-state";
+import { LIFTOFF_EMAIL_BATCH_MAX, LIFTOFF_EMAIL_PER_RECIPIENT_DAILY, checkLiftoffEmail } from "@/utils/liftoff/email";
+import { sendLiftoffEmails } from "@/utils/liftoff/send";
 
 // Staff actions for LiftOff. "use server" files may only export async
 // functions — constants and types live in utils/liftoff/*. Every change to an
@@ -219,4 +221,131 @@ export async function saveLiftoffRules(
   await logAdminAction({ actor: admin, action: "liftoff.rules", entityType: "liftoff_settings", entityId: admin.id, after: rules });
   refresh();
   return { success: "Review rules saved." };
+}
+
+// ---------------------------------------------------------------------------
+// Email
+// ---------------------------------------------------------------------------
+
+const UUID = /^[0-9a-f-]{36}$/i;
+
+/** Send one message (merge fields filled per person) to the chosen applicants. */
+export async function sendLiftoffEmail(
+  _prev: LiftoffFormState,
+  formData: FormData,
+): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const ids = [...new Set(formData.getAll("id").map(String).filter((x) => UUID.test(x)))];
+  const subject = field(formData, "subject");
+  const body = String(formData.get("body") ?? "").replace(/\r\n/g, "\n").trim();
+  const templateId = field(formData, "template_id");
+  const thenStatus = field(formData, "then_status");
+
+  if (ids.length === 0) return { error: "No applicants selected." };
+  if (ids.length > LIFTOFF_EMAIL_BATCH_MAX) {
+    return { error: `That's ${ids.length} people — send to ${LIFTOFF_EMAIL_BATCH_MAX} or fewer at a time.` };
+  }
+  const problem = checkLiftoffEmail(subject, body);
+  if (problem) return { error: problem };
+  if (thenStatus && !isLiftoffStatus(thenStatus)) return { error: "Pick a valid status." };
+
+  const supabase = createClient(await cookies());
+  const { data: apps, error } = await supabase
+    .from("liftoff_applications")
+    .select("id, first_name, last_name, preferred_name, email, archived_at")
+    .in("id", ids);
+  if (error) return { error: failed(error, "load the applicants") };
+  const recipients = (apps ?? []).filter((a) => a.email && !a.archived_at);
+  if (recipients.length === 0) return { error: "None of the selected applicants can be emailed (archived or no email)." };
+
+  const r = await sendLiftoffEmails({
+    recipients,
+    subject,
+    body,
+    templateId: UUID.test(templateId) ? templateId : null,
+    sentBy: admin.id,
+  });
+
+  // Optional pipeline move, only for people whose email actually went.
+  let moved = 0;
+  if (thenStatus && isLiftoffStatus(thenStatus) && r.sent.length && !r.dryRun) {
+    const { data: before } = await supabase
+      .from("liftoff_applications")
+      .select("id, status")
+      .in("id", r.sent)
+      .neq("status", thenStatus);
+    for (const b of before ?? []) {
+      const { error: upErr } = await supabase
+        .from("liftoff_applications")
+        .update({ status: thenStatus, status_changed_at: new Date().toISOString(), status_changed_by: admin.id })
+        .eq("id", b.id);
+      if (upErr) continue;
+      moved += 1;
+      await logAdminAction({
+        actor: admin,
+        action: "liftoff.status",
+        entityType: ENTITY,
+        entityId: b.id as string,
+        before: { status: b.status },
+        after: { status: thenStatus },
+      });
+    }
+  }
+
+  revalidatePath("/admin/liftoff");
+  for (const id of ids) revalidatePath(`/admin/liftoff/${id}`);
+
+  const skipped = ids.length - recipients.length;
+  const n = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  const parts = [
+    r.dryRun
+      ? `${n(r.sent.length, "email")} recorded but NOT sent — email isn't switched on in this environment`
+      : `${n(r.sent.length, "email")} sent`,
+  ];
+  if (r.failed) parts.push(`${r.failed} failed`);
+  if (r.capped) parts.push(`${r.capped} skipped (already emailed ${LIFTOFF_EMAIL_PER_RECIPIENT_DAILY} times today)`);
+  if (skipped) parts.push(`${skipped} skipped (archived or no email)`);
+  if (moved) parts.push(`${n(moved, "applicant")} moved to ${LIFTOFF_STATUS_LABELS[thenStatus as keyof typeof LIFTOFF_STATUS_LABELS]}`);
+  const msg = `${parts.join(", ")}.`;
+  return r.sent.length === 0 ? { error: msg } : { success: msg };
+}
+
+export async function saveLiftoffTemplate(
+  id: string | null,
+  _prev: LiftoffFormState,
+  formData: FormData,
+): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const name = field(formData, "name");
+  const subject = field(formData, "subject");
+  const body = String(formData.get("body") ?? "").replace(/\r\n/g, "\n").trim();
+  if (!name) return { error: "Give the template a name." };
+  if (!subject || !body) return { error: "A template needs a subject and a message." };
+
+  const supabase = createClient(await cookies());
+  const row = { name, subject, body, updated_at: new Date().toISOString(), updated_by: admin.id };
+  const { error } = id
+    ? await supabase.from("liftoff_email_templates").update(row).eq("id", id)
+    : await supabase.from("liftoff_email_templates").insert(row);
+  if (error) return { error: failed(error, "save the template") };
+  revalidatePath("/admin/liftoff/templates");
+  revalidatePath("/admin/liftoff/email");
+  return { success: id ? "Template saved." : "Template added." };
+}
+
+/** Archive (hide) or restore a template. Templates are never deleted. */
+export async function setLiftoffTemplateArchived(id: string, archived: boolean): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const supabase = createClient(await cookies());
+  const { error } = await supabase
+    .from("liftoff_email_templates")
+    .update({ archived_at: archived ? new Date().toISOString() : null, updated_by: admin.id })
+    .eq("id", id);
+  if (error) return { error: failed(error, archived ? "archive the template" : "restore the template") };
+  revalidatePath("/admin/liftoff/templates");
+  revalidatePath("/admin/liftoff/email");
+  return { success: archived ? "Template archived." : "Template restored." };
 }

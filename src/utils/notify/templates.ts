@@ -43,13 +43,38 @@ function shell(bodyParagraphs: string[], cta?: { label: string; url: string }): 
   const button = cta
     ? `<p style="margin:0 0 15px"><a href="${escapeHtml(cta.url)}" style="display:inline-block;background:${BRAND_TEAL};color:#ffffff;font-size:15px;font-weight:bold;line-height:1.3;padding:12px 18px;border-radius:6px;text-decoration:none">${cta.label}</a></p>`
     : "";
+  return frame(paragraphs + button);
+}
+
+/** The branded email chrome around already-safe HTML. */
+function frame(inner: string): string {
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#f7f7f7;font-family:Arial,Helvetica,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:8px;padding:24px">
 <tr><td>
 <p style="margin:0 0 18px;font-size:18px;font-weight:bold;color:${BRAND_TEAL}">Launchpad Philly</p>
-${paragraphs}${button}
+${inner}
 </td></tr></table></td></tr></table></body></html>`;
+}
+
+/**
+ * A plain-text message staff wrote (LiftOff emails) → branded HTML. Blank
+ * lines split paragraphs; single newlines stay line breaks. Everything is
+ * escaped — staff and applicant text never becomes markup — and only bare
+ * http(s) URLs are turned into links.
+ */
+export function plainTextEmailHtml(text: string): string {
+  const paragraphs = text
+    .trim()
+    .split(/\n\s*\n/)
+    .map((p) =>
+      escapeHtml(p.trim())
+        .replace(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)']/g, (url) => `<a href="${url}" style="color:${BRAND_TEAL}">${url}</a>`)
+        .replace(/\n/g, "<br>"),
+    )
+    .map((p) => `<p style="margin:0 0 15px;font-size:15px;line-height:1.3;color:${BRAND_GREY}">${p}</p>`)
+    .join("");
+  return frame(paragraphs);
 }
 
 const signOff = (contactEmail: string) =>

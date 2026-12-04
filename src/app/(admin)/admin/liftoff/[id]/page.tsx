@@ -12,6 +12,7 @@ import {
   LiftoffNotes,
   StatusForm,
 } from "@/components/admin/liftoff-forms";
+import { LiftoffEmailHistory } from "@/components/admin/liftoff-email-forms";
 
 export const metadata: Metadata = { title: "LiftOff applicant — Launchpad Admin" };
 export const dynamic = "force-dynamic";
@@ -258,6 +259,21 @@ export default async function LiftoffProfilePage({ params }: { params: Params })
         <div>
           <Card title="Status">
             <StatusForm id={app.id} status={app.status} />
+          </Card>
+          <Card title="Email">
+            {app.email && !app.archived_at ? (
+              <Link
+                href={`/admin/liftoff/email?id=${app.id}`}
+                className="mb-6 inline-block rounded-md bg-teal-dark px-3 py-3 text-base font-bold text-white hover:brightness-110"
+              >
+                Send an email
+              </Link>
+            ) : (
+              <p className="mb-6 text-xs">
+                {app.archived_at ? "Restore this application to email them." : "No email address on file."}
+              </p>
+            )}
+            <LiftoffEmailHistory emails={profile.emails} />
           </Card>
           <Card title="Staff notes">
             <LiftoffNotes id={app.id} notes={profile.notes} />

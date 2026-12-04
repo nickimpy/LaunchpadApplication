@@ -9,6 +9,7 @@ import {
   type LiftoffRules,
   type LiftoffStatus,
 } from "@/utils/liftoff/options";
+import type { LiftoffEmailStatus } from "@/utils/liftoff/email";
 
 // Reads for the LiftOff pages, through the staff member's own session so RLS
 // (admin-only on every liftoff_ table) stays the gatekeeper. ~dozens to a few
@@ -159,12 +160,22 @@ export async function getLiftoffList(filters: LiftoffFilters) {
 }
 
 export type LiftoffNote = { id: string; body: string; createdAt: string; author: string };
+export type LiftoffSentEmail = {
+  id: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  status: LiftoffEmailStatus;
+  error: string | null;
+  sentAt: string;
+  sentBy: string;
+};
 export type LiftoffActivity = { id: number; action: string; actor: string; at: string; after: unknown };
 
 export async function getLiftoffProfile(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const supabase = createClient(await cookies());
-  const [rules, appRes, notesRes, auditRes] = await Promise.all([
+  const [rules, appRes, notesRes, auditRes, emailsRes] = await Promise.all([
     getLiftoffRules(),
     supabase.from("liftoff_applications").select(APP_COLUMNS).eq("id", id).maybeSingle(),
     supabase
@@ -179,6 +190,11 @@ export async function getLiftoffProfile(id: string) {
       .eq("entity_id", id)
       .order("created_at", { ascending: false })
       .limit(50),
+    supabase
+      .from("liftoff_emails")
+      .select("id, recipient, subject, body, status, error, sent_at, admin_users(email, first_name, last_name)")
+      .eq("application_id", id)
+      .order("sent_at", { ascending: false }),
   ]);
   if (!appRes.data) return null;
   const app = appRes.data as unknown as LiftoffApp;
@@ -206,8 +222,28 @@ export async function getLiftoffProfile(id: string) {
     after: a.after,
   }));
 
+  type EmailRow = Omit<LiftoffSentEmail, "sentBy" | "sentAt"> & {
+    sent_at: string;
+    admin_users: { email: string; first_name: string | null; last_name: string | null } | null;
+  };
+  // A missing table (migration not run yet) just means no history.
+  const emails: LiftoffSentEmail[] = ((emailsRes.data ?? []) as unknown as EmailRow[]).map((e) => ({
+    id: e.id,
+    recipient: e.recipient,
+    subject: e.subject,
+    body: e.body,
+    status: e.status,
+    error: e.error,
+    sentAt: e.sent_at,
+    sentBy:
+      [e.admin_users?.first_name, e.admin_users?.last_name].filter(Boolean).join(" ") ||
+      e.admin_users?.email ||
+      "Staff",
+  }));
+
   return {
     app,
+    emails,
     name: fullName(app),
     age: liftoffAge(app.date_of_birth, rules),
     flags: liftoffFlags(app, rules),
@@ -216,3 +252,58 @@ export async function getLiftoffProfile(id: string) {
   };
 }
 export type LiftoffProfile = NonNullable<Awaited<ReturnType<typeof getLiftoffProfile>>>;
+
+export type LiftoffTemplate = {
+  id: string;
+  name: string;
+  subject: string;
+  body: string;
+  archived_at: string | null;
+  updated_at: string;
+};
+
+/** Email templates, active first then archived, each alphabetical. */
+export async function getLiftoffTemplates(): Promise<{ templates: LiftoffTemplate[]; ready: boolean }> {
+  const supabase = createClient(await cookies());
+  const { data, error } = await supabase
+    .from("liftoff_email_templates")
+    .select("id, name, subject, body, archived_at, updated_at")
+    .order("name");
+  if (error) return { templates: [], ready: false };
+  const t = (data ?? []) as LiftoffTemplate[];
+  return { templates: [...t.filter((x) => !x.archived_at), ...t.filter((x) => x.archived_at)], ready: true };
+}
+
+export type LiftoffEmailRecipient = {
+  id: string;
+  name: string;
+  first_name: string | null;
+  last_name: string | null;
+  preferred_name: string | null;
+  email: string | null;
+  status: LiftoffStatus;
+  archived: boolean;
+};
+
+/** The applicants picked for an email, in name order. */
+export async function getLiftoffRecipients(ids: string[]): Promise<LiftoffEmailRecipient[]> {
+  const valid = ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  if (valid.length === 0) return [];
+  const supabase = createClient(await cookies());
+  const { data } = await supabase
+    .from("liftoff_applications")
+    .select("id, first_name, last_name, preferred_name, email, status, archived_at")
+    .in("id", valid);
+  return (data ?? [])
+    .map((a) => ({
+      id: a.id as string,
+      name: fullName(a as { first_name: string | null; last_name: string | null }),
+      first_name: a.first_name as string | null,
+      last_name: a.last_name as string | null,
+      preferred_name: a.preferred_name as string | null,
+      email: a.email as string | null,
+      status: a.status as LiftoffStatus,
+      archived: Boolean(a.archived_at),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

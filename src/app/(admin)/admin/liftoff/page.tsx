@@ -12,6 +12,7 @@ import {
   LiftoffRulesForm,
   SyncButton,
 } from "@/components/admin/liftoff-forms";
+import { SelectAllCheckbox } from "@/components/admin/liftoff-email-forms";
 
 export const metadata: Metadata = { title: "LiftOff — Launchpad Admin" };
 export const dynamic = "force-dynamic";
@@ -51,7 +52,15 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
             {sync?.at ? `Last synced ${formatDateTime(sync.at)}.` : "Not synced yet."}
           </p>
         </div>
-        {configured && <SyncButton />}
+        <div className="flex flex-wrap items-start gap-3">
+          <Link
+            href="/admin/liftoff/templates"
+            className="rounded-md border border-grey-tint1 bg-white px-3 py-1 text-xs font-bold text-teal-dark hover:bg-grey-tint4"
+          >
+            Email templates
+          </Link>
+          {configured && <SyncButton />}
+        </div>
       </div>
 
       {!configured && (
@@ -167,79 +176,101 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
         )}
       </div>
 
-      <div className="mb-9 overflow-x-auto rounded-lg border border-grey-tint2 bg-white shadow-sm">
-        <table className="w-full text-left">
-          <caption className="sr-only">LiftOff applications</caption>
-          <thead className="border-b border-grey-tint2 bg-grey-tint4 text-xs">
-            <tr>
-              <th scope="col" className="px-3 py-3">Name</th>
-              <th scope="col" className="px-3 py-3">Submitted</th>
-              <th scope="col" className="px-3 py-3">Age</th>
-              <th scope="col" className="px-3 py-3">Education</th>
-              <th scope="col" className="px-3 py-3">Location</th>
-              <th scope="col" className="px-3 py-3">Status</th>
-              <th scope="col" className="px-3 py-3">Flags</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
+      {/* Ticked rows go to the compose screen as ?id=…&id=… (a plain GET form). */}
+      <form method="get" action="/admin/liftoff/email" className="mb-9">
+        {filters.view === "active" && rows.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              className="rounded-md border border-grey-tint1 bg-white px-3 py-1 text-xs font-bold text-teal-dark hover:bg-grey-tint4"
+            >
+              Email selected
+            </button>
+            <span className="text-xs">Tick applicants below, then email them together (each gets their own copy).</span>
+          </div>
+        )}
+        <div className="overflow-x-auto rounded-lg border border-grey-tint2 bg-white shadow-sm">
+          <table className="w-full text-left">
+            <caption className="sr-only">LiftOff applications</caption>
+            <thead className="border-b border-grey-tint2 bg-grey-tint4 text-xs">
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center">
-                  No applications match.
-                </td>
+                <th scope="col" className="w-0 px-3 py-3">
+                  {filters.view === "active" && <SelectAllCheckbox />}
+                </th>
+                <th scope="col" className="px-3 py-3">Name</th>
+                <th scope="col" className="px-3 py-3">Submitted</th>
+                <th scope="col" className="px-3 py-3">Age</th>
+                <th scope="col" className="px-3 py-3">Education</th>
+                <th scope="col" className="px-3 py-3">Location</th>
+                <th scope="col" className="px-3 py-3">Status</th>
+                <th scope="col" className="px-3 py-3">Flags</th>
               </tr>
-            )}
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b border-grey-tint3 align-top last:border-0">
-                <td className="px-3 py-3">
-                  <Link className="font-bold text-teal-dark underline" href={`/admin/liftoff/${r.id}`}>
-                    {r.name}
-                  </Link>
-                  {r.preferred_name && r.preferred_name !== r.first_name && (
-                    <span className="text-xs"> ({r.preferred_name})</span>
-                  )}
-                  <span className="block text-xs">{r.email}</span>
-                  {r.possibleDuplicate && (
-                    <span className="mt-1 inline-block rounded-full bg-orange-tint3 px-3 py-1 text-xs font-bold text-orange-dark">
-                      Possible duplicate
-                    </span>
-                  )}
-                  {r.missing_from_sheet_at && (
-                    <span className="mt-1 inline-block rounded-full bg-grey-tint3 px-3 py-1 text-xs font-bold">
-                      Removed from Sheet
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-3 text-xs">{r.submitted_at ? formatDate(r.submitted_at) : "—"}</td>
-                <td className="px-3 py-3">{r.age ?? "—"}</td>
-                <td className="px-3 py-3 text-xs">{r.education ?? "—"}</td>
-                <td className="px-3 py-3 text-xs">
-                  {[r.city, r.state].filter(Boolean).join(", ") || "—"}
-                </td>
-                <td className="px-3 py-3 text-xs font-bold">{LIFTOFF_STATUS_LABELS[r.status]}</td>
-                <td className="px-3 py-3">
-                  {r.flags.length === 0 ? (
-                    <span className="text-xs">—</span>
-                  ) : (
-                    <ul className="space-y-1">
-                      {r.flags.map((f) => (
-                        <li key={f.kind}>
-                          <span
-                            title={f.detail}
-                            className="inline-block rounded-full bg-orange-tint3 px-3 py-1 text-xs font-bold text-orange-dark"
-                          >
-                            ⚑ {f.label}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-3 py-6 text-center">
+                    No applications match.
+                  </td>
+                </tr>
+              )}
+              {rows.map((r) => (
+                <tr key={r.id} className="border-b border-grey-tint3 align-top last:border-0">
+                  <td className="px-3 py-3">
+                    {filters.view === "active" && r.email && (
+                      <input type="checkbox" name="id" value={r.id} aria-label={`Select ${r.name}`} />
+                    )}
+                  </td>
+                  <td className="px-3 py-3">
+                    <Link className="font-bold text-teal-dark underline" href={`/admin/liftoff/${r.id}`}>
+                      {r.name}
+                    </Link>
+                    {r.preferred_name && r.preferred_name !== r.first_name && (
+                      <span className="text-xs"> ({r.preferred_name})</span>
+                    )}
+                    <span className="block text-xs">{r.email}</span>
+                    {r.possibleDuplicate && (
+                      <span className="mt-1 inline-block rounded-full bg-orange-tint3 px-3 py-1 text-xs font-bold text-orange-dark">
+                        Possible duplicate
+                      </span>
+                    )}
+                    {r.missing_from_sheet_at && (
+                      <span className="mt-1 inline-block rounded-full bg-grey-tint3 px-3 py-1 text-xs font-bold">
+                        Removed from Sheet
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-xs">{r.submitted_at ? formatDate(r.submitted_at) : "—"}</td>
+                  <td className="px-3 py-3">{r.age ?? "—"}</td>
+                  <td className="px-3 py-3 text-xs">{r.education ?? "—"}</td>
+                  <td className="px-3 py-3 text-xs">
+                    {[r.city, r.state].filter(Boolean).join(", ") || "—"}
+                  </td>
+                  <td className="px-3 py-3 text-xs font-bold">{LIFTOFF_STATUS_LABELS[r.status]}</td>
+                  <td className="px-3 py-3">
+                    {r.flags.length === 0 ? (
+                      <span className="text-xs">—</span>
+                    ) : (
+                      <ul className="space-y-1">
+                        {r.flags.map((f) => (
+                          <li key={f.kind}>
+                            <span
+                              title={f.detail}
+                              className="inline-block rounded-full bg-orange-tint3 px-3 py-1 text-xs font-bold text-orange-dark"
+                            >
+                              ⚑ {f.label}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </form>
 
       <details className="rounded-lg border border-grey-tint2 bg-white p-6 shadow-sm">
         <summary className="cursor-pointer text-lg font-bold">Review rules (what gets flagged)</summary>
