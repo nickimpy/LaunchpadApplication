@@ -263,7 +263,9 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
                   <td className="px-3 py-3 text-xs font-bold">{LIFTOFF_STATUS_LABELS[r.status]}</td>
                   <td className="px-3 py-3">
                     {r.flags.length === 0 ? (
-                      <span className="text-xs">—</span>
+                      <span className="text-xs">
+                        {r.resolvedFlags.length > 0 ? `✓ ${r.resolvedFlags.length} resolved` : "—"}
+                      </span>
                     ) : (
                       <ul className="space-y-1">
                         {r.flags.map((f) => (

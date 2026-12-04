@@ -7,6 +7,8 @@ import {
   archiveLiftoff,
   dismissLiftoffDuplicates,
   keepLiftoffDuplicate,
+  reopenLiftoffFlag,
+  resolveLiftoffFlag,
   restoreLiftoff,
   saveLiftoffRules,
   setLiftoffStatus,
@@ -333,5 +335,80 @@ export function LiftoffFileViewer({
         </>
       )}
     </div>
+  );
+}
+
+/** One open review flag, with a "Mark resolved" form that needs a note. */
+export function LiftoffOpenFlag({
+  id,
+  kind,
+  label,
+  detail,
+}: {
+  id: string;
+  kind: string;
+  label: string;
+  detail: string;
+}) {
+  const [state, action] = useActionState(resolveLiftoffFlag.bind(null, id, kind), {});
+  return (
+    <li className="mb-3">
+      <strong>{label}:</strong> {detail}
+      <details className="mt-1">
+        <summary className="cursor-pointer text-xs font-bold text-teal-dark underline">Mark resolved</summary>
+        <form action={action} className="mt-3">
+          <Result state={state} />
+          <label className="block text-xs font-bold" htmlFor={`flag-note-${kind}`}>
+            What did you find, and what’s the plan?
+          </label>
+          <input
+            id={`flag-note-${kind}`}
+            name="note"
+            required
+            className="mb-3 mt-1 block w-full rounded-md border border-grey-tint1 bg-white px-3 py-3 text-base"
+          />
+          <SubmitButton pendingLabel="Saving…">Resolve flag</SubmitButton>
+        </form>
+      </details>
+    </li>
+  );
+}
+
+/** A flag staff resolved, with who/when/why and a way to reopen it. */
+export function LiftoffResolvedFlag({
+  id,
+  kind,
+  label,
+  detail,
+  note,
+  resolvedAt,
+  resolvedBy,
+}: {
+  id: string;
+  kind: string;
+  label: string;
+  detail: string;
+  note: string;
+  resolvedAt: string;
+  resolvedBy: string;
+}) {
+  const [pending, start] = useTransition();
+  const [state, setState] = useState<LiftoffFormState>({});
+  return (
+    <li className="mb-3">
+      {state.error && <Alert tone="error">{state.error}</Alert>}
+      <span className="font-bold">✓ {label}</span> <span className="text-xs">({detail})</span>
+      <span className="block text-xs">
+        Resolved by {resolvedBy}, {formatDate(resolvedAt)}: “{note}”{" "}
+        <button
+          type="button"
+          className="font-bold text-teal-dark underline disabled:opacity-60"
+          disabled={pending}
+          onClick={() => start(async () => setState(await reopenLiftoffFlag(id, kind)))}
+        >
+          {pending ? "Reopening…" : "Reopen"}
+        </button>
+      </span>
+    </li>
   );
 }

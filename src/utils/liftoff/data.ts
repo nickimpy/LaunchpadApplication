@@ -45,10 +45,56 @@ export type LiftoffApp = {
   duplicate_of: string | null;
 };
 
+/** A flag staff marked resolved after talking to the applicant. */
+export type ResolvedFlag = LiftoffFlag & { note: string; resolvedAt: string; resolvedBy: string };
+
+type FlagReview = {
+  application_id: string;
+  kind: string;
+  note: string;
+  resolved_at: string;
+  admin_users: { email: string; first_name: string | null; last_name: string | null } | null;
+};
+
+/** Live (not reopened) flag resolutions, keyed "applicationId|kind". Empty if the table isn't there yet. */
+async function getFlagReviews(applicationId?: string): Promise<Map<string, FlagReview>> {
+  const supabase = createClient(await cookies());
+  let query = supabase
+    .from("liftoff_flag_reviews")
+    .select("application_id, kind, note, resolved_at, admin_users!liftoff_flag_reviews_resolved_by_fkey(email, first_name, last_name)")
+    .is("reopened_at", null);
+  if (applicationId) query = query.eq("application_id", applicationId);
+  const { data } = await query;
+  return new Map(((data ?? []) as unknown as FlagReview[]).map((r) => [`${r.application_id}|${r.kind}`, r]));
+}
+
+/** Split computed flags into still-open and resolved-by-staff. */
+function splitFlags(appId: string, flags: LiftoffFlag[], reviews: Map<string, FlagReview>) {
+  const open: LiftoffFlag[] = [];
+  const resolved: ResolvedFlag[] = [];
+  for (const f of flags) {
+    const r = reviews.get(`${appId}|${f.kind}`);
+    if (!r) open.push(f);
+    else
+      resolved.push({
+        ...f,
+        note: r.note,
+        resolvedAt: r.resolved_at,
+        resolvedBy:
+          [r.admin_users?.first_name, r.admin_users?.last_name].filter(Boolean).join(" ") ||
+          r.admin_users?.email ||
+          "Staff",
+      });
+  }
+  return { flags: open, resolvedFlags: resolved };
+}
+
 export type LiftoffRow = LiftoffApp & {
   name: string;
   age: number | null;
+  /** Open flags only — resolved ones are in resolvedFlags. */
   flags: LiftoffFlag[];
+  resolvedFlags: ResolvedFlag[];
   possibleDuplicate: boolean;
 };
 
@@ -137,10 +183,11 @@ function liftoffMix(apps: LiftoffApp[]) {
 
 export async function getLiftoffList(filters: LiftoffFilters) {
   const supabase = createClient(await cookies());
-  const [rules, appsRes, dismissRes] = await Promise.all([
+  const [rules, appsRes, dismissRes, reviews] = await Promise.all([
     getLiftoffRules(),
     supabase.from("liftoff_applications").select(APP_COLUMNS).order("submitted_at", { ascending: false }),
     supabase.from("liftoff_duplicate_dismissals").select("app_a, app_b"),
+    getFlagReviews(),
   ]);
   if (appsRes.error) throw new Error(appsRes.error.message);
   const apps = (appsRes.data ?? []) as unknown as LiftoffApp[];
@@ -154,7 +201,7 @@ export async function getLiftoffList(filters: LiftoffFilters) {
     ...a,
     name: fullName(a),
     age: liftoffAge(a.date_of_birth, rules),
-    flags: liftoffFlags(a, rules),
+    ...splitFlags(a.id, liftoffFlags(a, rules), reviews),
     possibleDuplicate: inGroup.has(a.id),
   }));
 
@@ -212,7 +259,7 @@ export type LiftoffActivity = { id: number; action: string; actor: string; at: s
 export async function getLiftoffProfile(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const supabase = createClient(await cookies());
-  const [rules, appRes, notesRes, auditRes, emailsRes] = await Promise.all([
+  const [rules, appRes, notesRes, auditRes, emailsRes, reviews] = await Promise.all([
     getLiftoffRules(),
     supabase.from("liftoff_applications").select(APP_COLUMNS).eq("id", id).maybeSingle(),
     supabase
@@ -232,6 +279,7 @@ export async function getLiftoffProfile(id: string) {
       .select("id, recipient, subject, body, status, error, sent_at, admin_users(email, first_name, last_name)")
       .eq("application_id", id)
       .order("sent_at", { ascending: false }),
+    getFlagReviews(id),
   ]);
   if (!appRes.data) return null;
   const app = appRes.data as unknown as LiftoffApp;
@@ -283,7 +331,7 @@ export async function getLiftoffProfile(id: string) {
     emails,
     name: fullName(app),
     age: liftoffAge(app.date_of_birth, rules),
-    flags: liftoffFlags(app, rules),
+    ...splitFlags(app.id, liftoffFlags(app, rules), reviews),
     notes,
     activity,
   };

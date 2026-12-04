@@ -349,3 +349,52 @@ export async function setLiftoffTemplateArchived(id: string, archived: boolean):
   revalidatePath("/admin/liftoff/email");
   return { success: archived ? "Template archived." : "Template restored." };
 }
+
+// ---------------------------------------------------------------------------
+// Review flags
+// ---------------------------------------------------------------------------
+
+const FLAG_KINDS = ["age", "advanced_degree", "location"];
+
+/** Mark one review flag resolved (staff talked to them and have a plan). */
+export async function resolveLiftoffFlag(
+  id: string,
+  kind: string,
+  _prev: LiftoffFormState,
+  formData: FormData,
+): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  if (!FLAG_KINDS.includes(kind)) return { error: "That flag wasn't recognized. Refresh the page." };
+  const note = field(formData, "note");
+  if (!note) return { error: "Add a short note on what you found and the plan." };
+
+  const supabase = createClient(await cookies());
+  const { error } = await supabase
+    .from("liftoff_flag_reviews")
+    .insert({ application_id: id, kind, note, resolved_by: admin.id });
+  if (error) {
+    if (error.code === "23505") return { success: "Already resolved." };
+    return { error: failed(error, "resolve the flag") };
+  }
+  await logAdminAction({ actor: admin, action: "liftoff.flag_resolve", entityType: ENTITY, entityId: id, after: { kind, note } });
+  refresh(id);
+  return { success: "Flag resolved." };
+}
+
+/** Put a resolved flag back (kept in history, never deleted). */
+export async function reopenLiftoffFlag(id: string, kind: string): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const supabase = createClient(await cookies());
+  const { error } = await supabase
+    .from("liftoff_flag_reviews")
+    .update({ reopened_at: new Date().toISOString(), reopened_by: admin.id })
+    .eq("application_id", id)
+    .eq("kind", kind)
+    .is("reopened_at", null);
+  if (error) return { error: failed(error, "reopen the flag") };
+  await logAdminAction({ actor: admin, action: "liftoff.flag_reopen", entityType: ENTITY, entityId: id, after: { kind } });
+  refresh(id);
+  return { success: "Flag reopened." };
+}

@@ -5,11 +5,14 @@ import { getLiftoffProfile } from "@/utils/liftoff/data";
 import { getApplicantFiles, type ApplicantFile } from "@/utils/liftoff/files";
 import { liftoffSyncConfigured } from "@/utils/liftoff/sync";
 import { LIFTOFF_STATUS_LABELS } from "@/utils/liftoff/options";
+import { FLAG_LABELS } from "@/utils/liftoff/flags";
 import { formatDate, formatDateTime } from "@/utils/dates";
 import {
   LiftoffArchivePanel,
   LiftoffFileViewer,
   LiftoffNotes,
+  LiftoffOpenFlag,
+  LiftoffResolvedFlag,
   StatusForm,
 } from "@/components/admin/liftoff-forms";
 import { LiftoffEmailHistory } from "@/components/admin/liftoff-email-forms";
@@ -112,13 +115,15 @@ const ACTIVITY_LABELS: Record<string, string> = {
   "liftoff.status": "Status changed",
   "liftoff.archive": "Archived",
   "liftoff.restore": "Restored",
+  "liftoff.flag_resolve": "Flag resolved",
+  "liftoff.flag_reopen": "Flag reopened",
 };
 
 export default async function LiftoffProfilePage({ params }: { params: Params }) {
   const { id } = await params;
   const profile = await getLiftoffProfile(id);
   if (!profile) notFound();
-  const { app, flags } = profile;
+  const { app, flags, resolvedFlags } = profile;
 
   // Resume/transcript from the LiftOff Drive folder. A Drive problem shows as
   // a message in the card — it never takes the profile down.
@@ -195,14 +200,34 @@ export default async function LiftoffProfilePage({ params }: { params: Params })
           {flags.length > 0 && (
             <section className="mb-6 rounded-lg border border-orange-dark bg-orange-tint3 p-6">
               <h2 className="mb-3 text-lg font-bold">Review flags</h2>
-              <ul className="list-disc pl-6">
+              <ul>
                 {flags.map((f) => (
-                  <li key={f.kind}>
-                    <strong>{f.label}:</strong> {f.detail}
-                  </li>
+                  <LiftoffOpenFlag key={f.kind} id={app.id} kind={f.kind} label={f.label} detail={f.detail} />
                 ))}
               </ul>
-              <p className="mt-3 text-xs">Flags prompt a closer look; they don’t change status. Note what you decide below.</p>
+              <p className="mt-3 text-xs">
+                Flags prompt a closer look; they don’t change status. Once you’ve talked it through and have a plan,
+                mark the flag resolved.
+              </p>
+            </section>
+          )}
+          {resolvedFlags.length > 0 && (
+            <section className="mb-6 rounded-lg border border-grey-tint2 bg-white p-6 shadow-sm">
+              <h2 className="mb-3 text-lg font-bold">Resolved flags</h2>
+              <ul>
+                {resolvedFlags.map((f) => (
+                  <LiftoffResolvedFlag
+                    key={f.kind}
+                    id={app.id}
+                    kind={f.kind}
+                    label={f.label}
+                    detail={f.detail}
+                    note={f.note}
+                    resolvedAt={f.resolvedAt}
+                    resolvedBy={f.resolvedBy}
+                  />
+                ))}
+              </ul>
             </section>
           )}
 
@@ -292,10 +317,12 @@ export default async function LiftoffProfilePage({ params }: { params: Params })
             ) : (
               <ul className="space-y-3 text-xs">
                 {profile.activity.map((a) => {
-                  const after = (a.after ?? {}) as { status?: string; reason?: string };
+                  const after = (a.after ?? {}) as { status?: string; reason?: string; kind?: string };
                   const detail = after.status
                     ? LIFTOFF_STATUS_LABELS[after.status as keyof typeof LIFTOFF_STATUS_LABELS] ?? after.status
-                    : after.reason ?? "";
+                    : after.kind
+                      ? FLAG_LABELS[after.kind as keyof typeof FLAG_LABELS] ?? after.kind
+                      : after.reason ?? "";
                   return (
                     <li key={a.id}>
                       <strong>{ACTIVITY_LABELS[a.action] ?? a.action}</strong>
