@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
 // staff-wide Admin pages (grey). Colour is never the only cue — each tab has
 // a visible name and the current one is marked aria-current.
 
-type Area = "foundations" | "liftoff" | "admin";
+type Area = "foundations" | "liftoff" | "outreach" | "admin";
 
 const AREAS: {
   key: Area;
@@ -38,6 +38,17 @@ const AREAS: {
     band: "bg-orange",
   },
   {
+    key: "outreach",
+    label: "Outreach",
+    links: [
+      { href: "/admin/outreach", label: "Partners" },
+      { href: "/admin/outreach/mail-merge", label: "Mail merge" },
+    ],
+    tab: "bg-green-tint3/30 hover:bg-green-tint3/60",
+    activeTab: "bg-green-tint3 border-green-dark",
+    band: "bg-green",
+  },
+  {
     key: "admin",
     label: "Admin",
     links: [
@@ -52,12 +63,15 @@ const AREAS: {
 
 function areaOf(path: string): Area {
   if (path.startsWith("/admin/liftoff")) return "liftoff";
+  if (path.startsWith("/admin/outreach")) return "outreach";
   if (path.startsWith("/admin/settings") || path.startsWith("/admin/staff")) return "admin";
   return "foundations"; // dashboard, applicants, documents, duplicates
 }
 
 function linkActive(path: string, href: string) {
   if (href === "/admin") return path === "/admin";
+  // Partners lives at /admin/outreach and has sub-pages; Mail merge is its own link.
+  if (href === "/admin/outreach") return path === href || path.startsWith(`${href}/partners`);
   return path === href || path.startsWith(`${href}/`);
 }
 
