@@ -1,15 +1,11 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
+import { ORG_STATUSES, ORG_PIPELINES } from "@/utils/hub/org-rules";
 
 // Outreach Hub: reads for the Partners screens. RLS (is_admin) does the access control; nothing here uses the service role.
 
-export const ORG_STATUSES = [
-  "Prospect", "Outreach 1", "Outreach 2", "Outreach 3", "Meeting scheduled", "First meeting done",
-  "Second meeting done", "Verbal yes", "Reviewing agreement", "Signed", "Active partner",
-  "On hold", "Not responsive", "Declined", "Not a good fit",
-] as const;
-export const ORG_PIPELINES = ["Foundations", "LiftOff", "Both"] as const;
+export { ORG_STATUSES, ORG_PIPELINES };
 
 export type OrgFilters = { q: string; status: string; pipeline: string; review: boolean };
 

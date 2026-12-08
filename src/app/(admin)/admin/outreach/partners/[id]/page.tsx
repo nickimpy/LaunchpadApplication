@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOrgDetail } from "@/utils/hub/partners";
 import { formatDate } from "@/utils/dates";
+import { ContactActions, LogEntryForm, OrgProgramForm, OrgStatusForm } from "@/components/admin/outreach-forms";
 
 export const metadata: Metadata = { title: "Partner — Launchpad Admin" };
 export const dynamic = "force-dynamic";
@@ -36,6 +37,17 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
 
       <div className="mb-6 grid gap-6 md:grid-cols-2">
         <section className="rounded-lg border border-grey-tint2 bg-white p-6 shadow-sm">
+          <h2 className="mb-3 text-lg font-bold">Status</h2>
+          <OrgStatusForm orgId={org.id} status={org.status} reason={text("status_reason")} />
+        </section>
+        <section className="rounded-lg border border-grey-tint2 bg-white p-6 shadow-sm">
+          <h2 className="mb-3 text-lg font-bold">Program</h2>
+          <OrgProgramForm orgId={org.id} pipeline={org.pipeline} stage={text("liftoff_stage")} />
+        </section>
+      </div>
+
+      <div className="mb-6 grid gap-6 md:grid-cols-2">
+        <section className="rounded-lg border border-grey-tint2 bg-white p-6 shadow-sm">
           <h2 className="mb-3 text-lg font-bold">Notes</h2>
           <p className="whitespace-pre-wrap">{text("notes") || "No notes."}</p>
           {text("legacy_status") && <p className="mt-3 text-xs">The old sheet called this: {text("legacy_status")}.</p>}
@@ -59,7 +71,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
           <div className="overflow-x-auto">
             <table className="w-full text-left text-base">
               <thead className="text-xs uppercase tracking-wide">
-                <tr><th className="py-2 pr-3">Name</th><th className="py-2 pr-3">Role</th><th className="py-2 pr-3">Email</th><th className="py-2">Notes</th></tr>
+                <tr><th className="py-2 pr-3">Name</th><th className="py-2 pr-3">Role</th><th className="py-2 pr-3">Email</th><th className="py-2 pr-3">Notes</th><th className="py-2">Actions</th></tr>
               </thead>
               <tbody>
                 {contacts.map((c) => (
@@ -76,6 +88,9 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
                       {c.bounced_at && <span className="mr-2 font-bold text-orange-dark">Bounced {formatDate(c.bounced_at)}.</span>}
                       {c.verify_flag}
                     </td>
+                    <td className="py-2">
+                      <ContactActions orgId={org.id} contactId={c.id} isActive={c.is_active} doNotContact={c.do_not_contact} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -86,6 +101,10 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
 
       <section className="rounded-lg border border-grey-tint2 bg-white p-6 shadow-sm">
         <h2 className="mb-3 text-lg font-bold">Timeline</h2>
+        <div className="mb-6 rounded-md border border-grey-tint2 bg-grey-tint4 p-4">
+          <h3 className="mb-3 font-bold">Add an entry</h3>
+          <LogEntryForm orgId={org.id} />
+        </div>
         {log.length === 0 ? (
           <p>Nothing logged yet.</p>
         ) : (
