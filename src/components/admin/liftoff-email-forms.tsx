@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   saveLiftoffTemplate,
   sendLiftoffEmail,
+  setLiftoffStatusBulk,
   setLiftoffTemplateArchived,
 } from "@/app/(admin)/admin/liftoff/actions";
 import type { LiftoffFormState } from "@/utils/liftoff/form-state";
@@ -291,5 +292,40 @@ export function LiftoffEmailHistory({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The bar above the list: act on the ticked applicants. "Email selected"
+ * submits the list's own GET form (to the compose screen); "Set status" posts
+ * the same ticked boxes to a server action instead.
+ */
+export function LiftoffBulkBar() {
+  const [state, action, pending] = useActionState(setLiftoffStatusBulk, {});
+  return (
+    <div className="mb-3">
+      <Result state={state} />
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" className={smallButton}>
+          Email selected
+        </button>
+        <span aria-hidden="true" className="text-grey-tint1">|</span>
+        <label className="flex items-center gap-1 text-xs font-bold">
+          Set status to
+          <select name="bulk_status" defaultValue="" className="rounded-md border border-grey-tint1 bg-white px-3 py-1 text-xs">
+            <option value="">Choose…</option>
+            {LIFTOFF_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {LIFTOFF_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" formAction={action} disabled={pending} className={smallButton}>
+          {pending ? "Updating…" : "Update ticked"}
+        </button>
+        <span className="text-xs">Tick applicants below first.</span>
+      </div>
+    </div>
   );
 }

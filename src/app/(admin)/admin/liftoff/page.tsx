@@ -13,7 +13,7 @@ import {
   SyncButton,
 } from "@/components/admin/liftoff-forms";
 import { PieChart } from "@/components/admin/pie-chart";
-import { SelectAllCheckbox } from "@/components/admin/liftoff-email-forms";
+import { LiftoffBulkBar, SelectAllCheckbox } from "@/components/admin/liftoff-email-forms";
 
 export const metadata: Metadata = { title: "LiftOff — Launchpad Admin" };
 export const dynamic = "force-dynamic";
@@ -37,6 +37,9 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
   // Opening the list pulls new submissions if the last sync is >5 min old.
   const sync = configured ? await syncIfStale() : await lastSync();
   const { rows, counts, duplicateGroups, rules, charts } = await getLiftoffList(filters);
+
+  // Carried onto each profile link so Next/Previous there walks this same list.
+  const listQs = href(filters, {}).replace("/admin/liftoff", "");
 
   const chip = (active: boolean) =>
     `rounded-full px-3 py-1 text-xs font-bold ${
@@ -85,7 +88,7 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
       )}
 
       {/* Pipeline counts — each links to the filtered list. */}
-      <nav aria-label="Pipeline" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+      <nav aria-label="Pipeline" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
         <Link
           href={href(filters, { status: "", flag: "", view: "active" })}
           className="rounded-lg border border-grey-tint2 bg-white p-3 shadow-sm hover:border-teal-dark"
@@ -190,19 +193,10 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
         )}
       </div>
 
-      {/* Ticked rows go to the compose screen as ?id=…&id=… (a plain GET form). */}
+      {/* Ticked rows go to the compose screen as ?id=…&id=… (a plain GET form),
+          or to the bulk status action (LiftoffBulkBar's formAction). */}
       <form method="get" action="/admin/liftoff/email" className="mb-9">
-        {filters.view === "active" && rows.length > 0 && (
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              className="rounded-md border border-grey-tint1 bg-white px-3 py-1 text-xs font-bold text-teal-dark hover:bg-grey-tint4"
-            >
-              Email selected
-            </button>
-            <span className="text-xs">Tick applicants below, then email them together (each gets their own copy).</span>
-          </div>
-        )}
+        {filters.view === "active" && rows.length > 0 && <LiftoffBulkBar />}
         <div className="overflow-x-auto rounded-lg border border-grey-tint2 bg-white shadow-sm">
           <table className="w-full text-left">
             <caption className="sr-only">LiftOff applications</caption>
@@ -228,15 +222,15 @@ export default async function LiftoffPage({ searchParams }: { searchParams: Sear
                   </td>
                 </tr>
               )}
-              {rows.map((r) => (
+              {rows.map((r, i) => (
                 <tr key={r.id} className="border-b border-grey-tint3 align-top last:border-0">
                   <td className="px-3 py-3">
-                    {filters.view === "active" && r.email && (
+                    {filters.view === "active" && (
                       <input type="checkbox" name="id" value={r.id} aria-label={`Select ${r.name}`} />
                     )}
                   </td>
                   <td className="px-3 py-3">
-                    <Link className="font-bold text-teal-dark underline" href={`/admin/liftoff/${r.id}`}>
+                    <Link className="font-bold text-teal-dark underline" href={`/admin/liftoff/${r.id}${listQs ? `${listQs}&` : "?"}at=${i}`}>
                       {r.name}
                     </Link>
                     {r.preferred_name && r.preferred_name !== r.first_name && (

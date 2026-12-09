@@ -4,6 +4,7 @@
 export const LIFTOFF_STATUSES = [
   "applied",
   "reviewed",
+  "interview_stage",
   "interview_scheduled",
   "interviewed",
   "offer",
@@ -15,6 +16,7 @@ export type LiftoffStatus = (typeof LIFTOFF_STATUSES)[number];
 export const LIFTOFF_STATUS_LABELS: Record<LiftoffStatus, string> = {
   applied: "Applied",
   reviewed: "Reviewed",
+  interview_stage: "Interview stage",
   interview_scheduled: "Interview scheduled",
   interviewed: "Interviewed",
   offer: "Offer",

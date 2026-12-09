@@ -398,3 +398,45 @@ export async function reopenLiftoffFlag(id: string, kind: string): Promise<Lifto
   refresh(id);
   return { success: "Flag reopened." };
 }
+
+/** Set the same status on every applicant ticked on the list. */
+export async function setLiftoffStatusBulk(
+  _prev: LiftoffFormState,
+  formData: FormData,
+): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const ids = [...new Set(formData.getAll("id").map(String).filter((x) => UUID.test(x)))];
+  const status = field(formData, "bulk_status");
+  if (ids.length === 0) return { error: "Tick at least one applicant first." };
+  if (!isLiftoffStatus(status)) return { error: "Pick a status to set." };
+
+  const supabase = createClient(await cookies());
+  const { data: before, error: readErr } = await supabase
+    .from("liftoff_applications")
+    .select("id, status")
+    .in("id", ids);
+  if (readErr) return { error: failed(readErr, "load the applicants") };
+  const changing = (before ?? []).filter((b) => b.status !== status);
+  if (changing.length === 0) return { success: `Everyone ticked is already ${LIFTOFF_STATUS_LABELS[status]}.` };
+
+  const { error } = await supabase
+    .from("liftoff_applications")
+    .update({ status, status_changed_at: new Date().toISOString(), status_changed_by: admin.id })
+    .in("id", changing.map((b) => b.id as string));
+  if (error) return { error: failed(error, "update the statuses") };
+  for (const b of changing) {
+    await logAdminAction({
+      actor: admin,
+      action: "liftoff.status",
+      entityType: ENTITY,
+      entityId: b.id as string,
+      before: { status: b.status },
+      after: { status },
+    });
+  }
+  revalidatePath("/admin/liftoff");
+  for (const b of changing) revalidatePath(`/admin/liftoff/${b.id}`);
+  const n = changing.length;
+  return { success: `${n} applicant${n === 1 ? "" : "s"} moved to ${LIFTOFF_STATUS_LABELS[status]}.` };
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getLiftoffProfile } from "@/utils/liftoff/data";
+import { getLiftoffList, getLiftoffProfile, parseLiftoffFilters } from "@/utils/liftoff/data";
 import { getApplicantFiles, type ApplicantFile } from "@/utils/liftoff/files";
 import { liftoffSyncConfigured } from "@/utils/liftoff/sync";
 import { LIFTOFF_STATUS_LABELS } from "@/utils/liftoff/options";
@@ -21,6 +21,7 @@ export const metadata: Metadata = { title: "LiftOff applicant — Launchpad Admi
 export const dynamic = "force-dynamic";
 
 type Params = Promise<{ id: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -119,8 +120,41 @@ const ACTIVITY_LABELS: Record<string, string> = {
   "liftoff.flag_reopen": "Flag reopened",
 };
 
-export default async function LiftoffProfilePage({ params }: { params: Params }) {
+export default async function LiftoffProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}) {
   const { id } = await params;
+  // Previous/Next walk the list this profile was opened from (same filters,
+  // same order). Opened any other way, they walk the default active list.
+  const sp = await searchParams;
+  const filters = parseLiftoffFilters(sp);
+  // Where this profile sat in the list when it was opened. If a status change
+  // has since dropped it from a status-filtered list, Previous/Next carry on
+  // from that spot instead of disappearing.
+  const at = Number(Array.isArray(sp.at) ? sp.at[0] : sp.at);
+  const listQs = (() => {
+    const qs = new URLSearchParams();
+    if (filters.q) qs.set("q", filters.q);
+    if (filters.status) qs.set("status", filters.status);
+    if (filters.flag) qs.set("flag", filters.flag);
+    if (filters.view !== "active") qs.set("view", filters.view);
+    const str = qs.toString();
+    return str ? `?${str}` : "";
+  })();
+  const { rows: listRows } = await getLiftoffList(filters);
+  const found = listRows.findIndex((r) => r.id === id);
+  const dropped = found === -1 && Number.isInteger(at) && at >= 0 && listRows.length > 0;
+  const pos = found >= 0 ? found : dropped ? Math.min(at, listRows.length) : -1;
+  const prev = pos > 0 ? listRows[pos - 1] : null;
+  const next = found >= 0 ? (listRows[pos + 1] ?? null) : dropped ? (listRows[pos] ?? null) : null;
+  const linkTo = (r: { id: string }) => {
+    const i = listRows.findIndex((x) => x.id === r.id);
+    return `/admin/liftoff/${r.id}${listQs ? `${listQs}&` : "?"}at=${i}`;
+  };
   const profile = await getLiftoffProfile(id);
   if (!profile) notFound();
   const { app, flags, resolvedFlags } = profile;
@@ -159,11 +193,40 @@ export default async function LiftoffProfilePage({ params }: { params: Params })
 
   return (
     <>
-      <p className="mb-3">
-        <Link className="text-xs font-bold text-teal-dark underline" href="/admin/liftoff">
-          ← All LiftOff applications
+      <nav aria-label="Applicant navigation" className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Link className="text-xs font-bold text-teal-dark underline" href={`/admin/liftoff${listQs}`}>
+          ← Back to the list
         </Link>
-      </p>
+        {pos >= 0 && (
+          <span className="flex items-center gap-3 text-xs">
+            {prev ? (
+              <Link
+                className="rounded-md border border-grey-tint1 bg-white px-3 py-1 font-bold text-teal-dark hover:bg-grey-tint4"
+                href={linkTo(prev)}
+                title={prev.name}
+              >
+                ← Previous
+              </Link>
+            ) : (
+              <span className="rounded-md border border-grey-tint2 px-3 py-1 text-grey">← Previous</span>
+            )}
+            <span>
+              {found >= 0 ? `${pos + 1} of ${listRows.length}` : "No longer in this filtered list"}
+            </span>
+            {next ? (
+              <Link
+                className="rounded-md border border-grey-tint1 bg-white px-3 py-1 font-bold text-teal-dark hover:bg-grey-tint4"
+                href={linkTo(next)}
+                title={next.name}
+              >
+                Next →
+              </Link>
+            ) : (
+              <span className="rounded-md border border-grey-tint2 px-3 py-1 text-grey">Next →</span>
+            )}
+          </span>
+        )}
+      </nav>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">
           {profile.name}
