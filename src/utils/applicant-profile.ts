@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { getOrigin } from "@/utils/origin";
 import type { StepStatus } from "@/utils/steps";
+import { loadNotes, type LoadedNote } from "@/utils/notes";
 
 export type ProfileDocument = {
   id: string;
@@ -12,12 +13,7 @@ export type ProfileDocument = {
   createdAt: string;
 };
 
-export type ProfileNote = {
-  id: string;
-  body: string;
-  authorEmail: string;
-  createdAt: string;
-};
+export type ProfileNote = LoadedNote;
 
 export type AuditEntry = {
   id: number;
@@ -144,11 +140,7 @@ export async function getApplicantProfile(
       .select("id, doc_type, file_name, storage_path, created_at")
       .eq("application_id", applicationId)
       .order("created_at", { ascending: false }),
-    supabase
-      .from("admin_notes")
-      .select("id, body, created_at, admin_users ( email )")
-      .eq("application_id", applicationId)
-      .order("created_at", { ascending: false }),
+    loadNotes("admin_notes", applicationId).then((data) => ({ data })),
     supabase
       .from("audit_log")
       .select("id, action, actor_email, created_at")
@@ -281,17 +273,7 @@ export async function getApplicantProfile(
       storagePath: d.storage_path as string,
       createdAt: d.created_at as string,
     })),
-    notes: ((notes ?? []) as unknown as {
-      id: string;
-      body: string;
-      created_at: string;
-      admin_users: { email: string } | null;
-    }[]).map((n) => ({
-      id: n.id,
-      body: n.body,
-      authorEmail: n.admin_users?.email ?? "Launchpad staff",
-      createdAt: n.created_at,
-    })),
+    notes: notes ?? [],
     audit: (audit ?? []).map((a) => ({
       id: a.id as number,
       action: a.action as string,

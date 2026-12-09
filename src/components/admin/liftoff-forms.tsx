@@ -1,5 +1,6 @@
 "use client";
 
+import { NoteList, type NoteView } from "@/components/admin/note-list";
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import {
@@ -7,7 +8,9 @@ import {
   archiveLiftoff,
   dismissLiftoffDuplicates,
   keepLiftoffDuplicate,
+  removeLiftoffNote,
   reopenLiftoffFlag,
+  updateLiftoffNote,
   resolveLiftoffFlag,
   restoreLiftoff,
   saveLiftoffRules,
@@ -24,7 +27,7 @@ import {
   type LiftoffStatus,
 } from "@/utils/liftoff/options";
 import { Alert, SelectField, SubmitButton } from "@/components/forms";
-import { formatDate, formatDateTime } from "@/utils/dates";
+import { formatDate } from "@/utils/dates";
 
 const smallButton =
   "rounded-md border border-grey-tint1 bg-white px-3 py-1 text-xs font-bold text-teal-dark " +
@@ -80,7 +83,7 @@ export function LiftoffNotes({
   notes,
 }: {
   id: string;
-  notes: { id: string; body: string; createdAt: string; author: string }[];
+  notes: NoteView[];
 }) {
   const [state, action] = useActionState(addLiftoffNote.bind(null, id), {});
   return (
@@ -98,20 +101,7 @@ export function LiftoffNotes({
         />
         <SubmitButton pendingLabel="Saving…">Add note</SubmitButton>
       </form>
-      {notes.length === 0 ? (
-        <p className="text-xs">No notes yet.</p>
-      ) : (
-        <ul className="space-y-3">
-          {notes.map((n) => (
-            <li key={n.id} className="rounded-md border border-grey-tint2 px-3 py-3">
-              <p className="whitespace-pre-line">{n.body}</p>
-              <p className="mt-1 text-xs text-grey">
-                {n.author} · {formatDateTime(n.createdAt)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NoteList notes={notes} update={updateLiftoffNote} remove={removeLiftoffNote} />
     </>
   );
 }

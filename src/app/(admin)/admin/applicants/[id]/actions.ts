@@ -1,5 +1,6 @@
 "use server";
 
+import { editNote, removeNote } from "@/utils/notes";
 import { resendParentInvite } from "@/utils/notify/triggers";
 import { getOrigin } from "@/utils/origin";
 import { randomUUID } from "node:crypto";
@@ -297,4 +298,28 @@ export async function resendParentLink(
   return {
     success: `Sent the parent form link to ${sentTo} ${sentTo === 1 ? "guardian" : "guardians"}. See "Messages" below for delivery.`,
   };
+}
+
+/** Edit a staff note (its author or a super admin). The old text goes to the audit log. */
+export async function updateNote(
+  noteId: string,
+  _prev: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const r = await editNote("admin_notes", admin, noteId, String(formData.get("body") ?? ""));
+  if (r.error) return { error: r.error };
+  revalidatePath(`/admin/applicants/${r.applicationId}`);
+  return { success: "Note saved." };
+}
+
+/** Remove a staff note: hidden from the profile, kept in the database and audit log. */
+export async function removeAdminNote(noteId: string): Promise<AdminFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const r = await removeNote("admin_notes", admin, noteId);
+  if (r.error) return { error: r.error };
+  revalidatePath(`/admin/applicants/${r.applicationId}`);
+  return { success: "Note removed." };
 }

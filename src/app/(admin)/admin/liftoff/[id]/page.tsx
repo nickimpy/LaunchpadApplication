@@ -118,6 +118,8 @@ const ACTIVITY_LABELS: Record<string, string> = {
   "liftoff.restore": "Restored",
   "liftoff.flag_resolve": "Flag resolved",
   "liftoff.flag_reopen": "Flag reopened",
+  "note.edit": "Note edited",
+  "note.remove": "Note removed",
 };
 
 export default async function LiftoffProfilePage({

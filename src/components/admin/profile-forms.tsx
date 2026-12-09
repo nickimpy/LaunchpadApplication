@@ -1,5 +1,6 @@
 "use client";
 
+import { NoteList } from "@/components/admin/note-list";
 import { useActionState } from "react";
 import Link from "next/link";
 import {
@@ -7,6 +8,8 @@ import {
   updateGuardian,
   regenerateParentLinkAsAdmin,
   addNote,
+  removeAdminNote,
+  updateNote,
   resolveCollegeFlag,
   reopenCollegeFlag,
   resendParentLink,
@@ -24,7 +27,7 @@ import {
 } from "@/app/(admin)/admin/applicants/archive-actions";
 import type { ApplicantProfile } from "@/utils/applicant-profile";
 import { Alert, SelectField, TextField, SubmitButton } from "@/components/forms";
-import { formatDate, formatDateTime } from "@/utils/dates";
+import { formatDate } from "@/utils/dates";
 
 export function StudentInfoForm({ profile }: { profile: ApplicantProfile }) {
   const [state, action] = useActionState<AdminFormState, FormData>(
@@ -290,20 +293,7 @@ export function NotesPanel({ profile }: { profile: ApplicantProfile }) {
         <SubmitButton pendingLabel="Saving…">Add note</SubmitButton>
       </form>
 
-      {profile.notes.length === 0 ? (
-        <p className="text-xs">No notes yet.</p>
-      ) : (
-        <ul className="space-y-3">
-          {profile.notes.map((note) => (
-            <li key={note.id} className="rounded-md border border-grey-tint2 px-3 py-3">
-              <p className="whitespace-pre-line">{note.body}</p>
-              <p className="mt-1 text-xs text-grey">
-                {note.authorEmail} · {formatDateTime(note.createdAt)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NoteList notes={profile.notes} update={updateNote} remove={removeAdminNote} />
     </>
   );
 }

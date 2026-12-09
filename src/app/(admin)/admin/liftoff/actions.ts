@@ -1,5 +1,6 @@
 "use server";
 
+import { editNote, removeNote } from "@/utils/notes";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
@@ -439,4 +440,30 @@ export async function setLiftoffStatusBulk(
   for (const b of changing) revalidatePath(`/admin/liftoff/${b.id}`);
   const n = changing.length;
   return { success: `${n} applicant${n === 1 ? "" : "s"} moved to ${LIFTOFF_STATUS_LABELS[status]}.` };
+}
+
+// ---------------------------------------------------------------------------
+// Notes: edit / remove (author or super admin; removal is soft)
+// ---------------------------------------------------------------------------
+
+export async function updateLiftoffNote(
+  noteId: string,
+  _prev: LiftoffFormState,
+  formData: FormData,
+): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const r = await editNote("liftoff_notes", admin, noteId, String(formData.get("body") ?? ""));
+  if (r.error) return { error: r.error };
+  refresh(r.applicationId);
+  return { success: "Note saved." };
+}
+
+export async function removeLiftoffNote(noteId: string): Promise<LiftoffFormState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: DENIED };
+  const r = await removeNote("liftoff_notes", admin, noteId);
+  if (r.error) return { error: r.error };
+  refresh(r.applicationId);
+  return { success: "Note removed." };
 }

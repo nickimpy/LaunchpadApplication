@@ -10,6 +10,7 @@ import {
   type LiftoffStatus,
 } from "@/utils/liftoff/options";
 import type { LiftoffEmailStatus } from "@/utils/liftoff/email";
+import { loadNotes, type LoadedNote } from "@/utils/notes";
 
 // Reads for the LiftOff pages, through the staff member's own session so RLS
 // (admin-only on every liftoff_ table) stays the gatekeeper. ~dozens to a few
@@ -243,7 +244,7 @@ export async function getLiftoffList(filters: LiftoffFilters) {
   };
 }
 
-export type LiftoffNote = { id: string; body: string; createdAt: string; author: string };
+export type LiftoffNote = LoadedNote;
 export type LiftoffSentEmail = {
   id: string;
   recipient: string;
@@ -262,11 +263,7 @@ export async function getLiftoffProfile(id: string) {
   const [rules, appRes, notesRes, auditRes, emailsRes, reviews] = await Promise.all([
     getLiftoffRules(),
     supabase.from("liftoff_applications").select(APP_COLUMNS).eq("id", id).maybeSingle(),
-    supabase
-      .from("liftoff_notes")
-      .select("id, body, created_at, admin_users(email, first_name, last_name)")
-      .eq("application_id", id)
-      .order("created_at", { ascending: false }),
+    loadNotes("liftoff_notes", id),
     supabase
       .from("audit_log")
       .select("id, action, actor_email, created_at, after")
@@ -284,21 +281,7 @@ export async function getLiftoffProfile(id: string) {
   if (!appRes.data) return null;
   const app = appRes.data as unknown as LiftoffApp;
 
-  type NoteRow = {
-    id: string;
-    body: string;
-    created_at: string;
-    admin_users: { email: string; first_name: string | null; last_name: string | null } | null;
-  };
-  const notes: LiftoffNote[] = ((notesRes.data ?? []) as unknown as NoteRow[]).map((n) => ({
-    id: n.id,
-    body: n.body,
-    createdAt: n.created_at,
-    author:
-      [n.admin_users?.first_name, n.admin_users?.last_name].filter(Boolean).join(" ") ||
-      n.admin_users?.email ||
-      "Staff",
-  }));
+  const notes: LiftoffNote[] = notesRes;
   const activity: LiftoffActivity[] = (auditRes.data ?? []).map((a) => ({
     id: a.id as number,
     action: a.action as string,
