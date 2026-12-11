@@ -42,7 +42,11 @@ const AREAS: {
     label: "Outreach",
     links: [
       { href: "/admin/outreach", label: "Partners" },
+      { href: "/admin/outreach/students", label: "Students" },
+      { href: "/admin/outreach/schedule", label: "Schedule" },
       { href: "/admin/outreach/mail-merge", label: "Mail merge" },
+      { href: "/admin/outreach/queue", label: "Queue" },
+      { href: "/admin/outreach/templates", label: "Templates" },
     ],
     tab: "bg-green-tint3/30 hover:bg-green-tint3/60",
     activeTab: "bg-green-tint3 border-green-dark",
@@ -70,7 +74,7 @@ function areaOf(path: string): Area {
 
 function linkActive(path: string, href: string) {
   if (href === "/admin") return path === "/admin";
-  // Partners lives at /admin/outreach and has sub-pages; Mail merge is its own link.
+  // Partners lives at /admin/outreach and has sub-pages; the other Outreach pages are their own links.
   if (href === "/admin/outreach") return path === href || path.startsWith(`${href}/partners`);
   return path === href || path.startsWith(`${href}/`);
 }

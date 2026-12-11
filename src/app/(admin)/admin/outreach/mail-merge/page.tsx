@@ -3,13 +3,17 @@ import Link from "next/link";
 import { getMergeOrgs } from "@/utils/hub/partners";
 import { orgToRow } from "@/utils/hub/mail/org-row";
 import { MailMergePreview } from "@/components/admin/outreach-mail-merge";
+import { getSignature, getTemplates } from "@/utils/hub/templates";
 
 export const metadata: Metadata = { title: "Mail merge — Launchpad Admin" };
 export const dynamic = "force-dynamic";
 
-/** Preview only: shows who an email would go to and what the rules would catch. Nothing is sent or saved from this page. */
+/**
+ * Mail merge: pick a saved template and organizations, see who each email goes to and what the rules catch, then queue
+ * drafts (queueBatch). The Apps Script mailer turns queued messages into Gmail drafts. Nothing is sent from the portal.
+ */
 export default async function MailMergePage() {
-  const orgs = await getMergeOrgs();
+  const [orgs, templates, signature] = await Promise.all([getMergeOrgs(), getTemplates({ activeOnly: true }), getSignature()]);
   const items = orgs.map((o) => ({
     id: o.id,
     name: o.name,
@@ -24,10 +28,14 @@ export default async function MailMergePage() {
       </p>
       <h1 className="mb-1 text-2xl font-bold">Mail merge</h1>
       <p className="mb-6 text-xs">
-        Pick an organization, check who it goes to, and see what the rules would catch before anything is drafted.
-        This page only previews: it cannot send, and it does not save the template.
+        Pick a template and organizations, check who each email goes to and what the rules catch, then queue drafts.
+        Queued drafts appear in outreach@ Gmail for you to read and send. This page never sends.
       </p>
-      <MailMergePreview items={items} />
+      <MailMergePreview
+        items={items}
+        templates={templates.rows.map((t) => ({ key: t.key, name: t.name, audience: t.audience, subject: t.subject, body: t.body }))}
+        signature={signature?.text ?? null}
+      />
     </>
   );
 }
