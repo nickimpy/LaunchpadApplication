@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import type { BatchSummary } from "@/utils/hub/queue-rules";
 
-// Outreach Hub: reads for the send queue (migration 0020). The Apps Script mailer moves messages from queued to claimed to
+// Outreach Hub: reads for the send queue (migration 529002). The Apps Script mailer moves messages from queued to claimed to
 // drafted through /api/hub/bridge/outbox and /api/hub/bridge/results. This page only reads that state. RLS (is_admin).
 
 export type QueueMessage = {

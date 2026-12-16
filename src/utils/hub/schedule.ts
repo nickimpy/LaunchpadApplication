@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import type { Clash } from "@/utils/hub/slot-rules";
 
-// Outreach Hub: reads for the Schedule page (migration 0021). Clashes come from the visit_slot_clashes view, which counts
+// Outreach Hub: reads for the Schedule page (migration 529003). Clashes come from the visit_slot_clashes view, which counts
 // arrive-early and travel minutes. RLS (is_admin) is the access control; nothing here uses the service role.
 
 export type SlotRow = {
@@ -33,7 +33,7 @@ export async function getSchedule(fromDate: string, days = 42): Promise<{ slots:
     slots: (slots.data ?? []) as unknown as SlotRow[],
     clashes: ((clashes.data ?? []) as Clash[]).map((c) => ({ ...c, overlap_from: toHHMM(String(c.overlap_from)), overlap_to: toHHMM(String(c.overlap_to)) })),
     orgs: (orgs.data ?? []) as { id: string; name: string }[],
-    // a missing table (migration 0021 not applied) shows as a message, not a crash
+    // a missing table (migration 529003 not applied) shows as a message, not a crash
     error: slots.error ? slots.error.message : null,
   };
 }

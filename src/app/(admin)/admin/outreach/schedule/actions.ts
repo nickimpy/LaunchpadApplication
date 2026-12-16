@@ -8,7 +8,7 @@ import { dbErrorMessage } from "@/utils/db-errors";
 import type { HubFormState } from "@/utils/hub/form-state";
 import { validateSlot } from "@/utils/hub/slot-rules";
 
-// Schedule (visit_slots, migration 0021). RLS: any active admin reads and writes; deleting needs a super admin, so the app
+// Schedule (visit_slots, migration 529003). RLS: any active admin reads and writes; deleting needs a super admin, so the app
 // cancels instead. Every change is audit-logged. Nothing here touches Google Calendar: the Outreach calendar is still
 // where people see events, and gcal_event_id is filled by the importer or by hand.
 

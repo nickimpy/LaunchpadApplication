@@ -9,7 +9,7 @@ import { dbErrorMessage } from "@/utils/db-errors";
 import type { HubFormState } from "@/utils/hub/form-state";
 import { validateSignature, validateTemplate } from "@/utils/hub/template-rules";
 
-// Templates and the signature (migration 0020). A template that fails lint (dollar amounts, em dashes, Eastern-time
+// Templates and the signature (migration 529002). A template that fails lint (dollar amounts, em dashes, Eastern-time
 // wording, links without https://, unknown tokens, missing subject prefix) can't be saved. Templates are switched off,
 // never deleted, so the message log keeps its references. Every change is audit-logged.
 

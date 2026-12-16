@@ -65,7 +65,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Sea
       </form>
       {error && (
         <div role="alert" className="mb-6 rounded-md border-l-4 border-orange-dark bg-orange-tint3 px-3 py-3">
-          The schedule couldn&apos;t be loaded. If this is a new setup, migration 0021 (visit slots) may not be applied yet.
+          The schedule couldn&apos;t be loaded. If this is a new setup, migration 529003 (visit slots) may not be applied yet.
         </div>
       )}
 

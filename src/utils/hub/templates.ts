@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 
-// Outreach Hub: reads for the Templates page and the Mail merge composer (migration 0020). RLS (is_admin).
+// Outreach Hub: reads for the Templates page and the Mail merge composer (migration 529002). RLS (is_admin).
 
 export type TemplateRow = {
   key: string; name: string; audience: string; subject: string; body: string; attachments: string[]; flags: string[];
