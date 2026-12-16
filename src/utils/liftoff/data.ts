@@ -333,10 +333,11 @@ export type LiftoffTemplate = {
 /** Email templates, active first then archived, each alphabetical. */
 export async function getLiftoffTemplates(): Promise<{ templates: LiftoffTemplate[]; ready: boolean }> {
   const supabase = createClient(await cookies());
-  // Partner-outreach templates share this table (audience 'partners'); applicants only ever see their own. If the audience column
-  // isn't there yet (the outreach migration isn't applied), fall back to the plain list so the LiftOff page keeps working.
+  // One global table (email_templates) holds applicant and partner templates, told apart by `audience`; applicants only ever see their
+  // own. Before the outreach migration is applied that table does not exist yet, so fall back to the old name (the plain list), and
+  // the LiftOff page keeps working either way.
   const cols = "id, name, subject, body, archived_at, updated_at";
-  let { data, error } = await supabase.from("liftoff_email_templates").select(cols).eq("audience", "applicants").order("name");
+  let { data, error } = await supabase.from("email_templates").select(cols).eq("audience", "applicants").order("name");
   if (error) ({ data, error } = await supabase.from("liftoff_email_templates").select(cols).order("name"));
   if (error) return { templates: [], ready: false };
   const t = (data ?? []) as LiftoffTemplate[];

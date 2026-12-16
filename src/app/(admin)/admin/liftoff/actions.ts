@@ -328,8 +328,8 @@ export async function saveLiftoffTemplate(
   const supabase = createClient(await cookies());
   const row = { name, subject, body, updated_at: new Date().toISOString(), updated_by: admin.id };
   const { error } = id
-    ? await supabase.from("liftoff_email_templates").update(row).eq("id", id)
-    : await supabase.from("liftoff_email_templates").insert(row);
+    ? await supabase.from("email_templates").update(row).eq("id", id)
+    : await supabase.from("email_templates").insert(row);
   if (error) return { error: failed(error, "save the template") };
   revalidatePath("/admin/liftoff/templates");
   revalidatePath("/admin/liftoff/email");
@@ -342,7 +342,7 @@ export async function setLiftoffTemplateArchived(id: string, archived: boolean):
   if (!admin) return { error: DENIED };
   const supabase = createClient(await cookies());
   const { error } = await supabase
-    .from("liftoff_email_templates")
+    .from("email_templates")
     .update({ archived_at: archived ? new Date().toISOString() : null, updated_by: admin.id })
     .eq("id", id);
   if (error) return { error: failed(error, archived ? "archive the template" : "restore the template") };

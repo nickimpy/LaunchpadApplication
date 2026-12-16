@@ -60,7 +60,7 @@ export async function queueBatch(input: QueueBatchInput): Promise<QueueBatchResu
   const now = new Date();
 
   const { data: tpl } = await supabase
-    .from("liftoff_email_templates")
+    .from("email_templates")
     .select("key, name, audience, subject, body, attachments, flags, notes, archived_at")
     .eq("key", input.templateKey)
     .maybeSingle();
