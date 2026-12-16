@@ -1,5 +1,5 @@
 -- Outreach Hub, second migration: templates, the test gate, batches, messages, replies.
--- Draft for review. Do NOT run against the live project. Apply to the `outreach-hub` Supabase branch only, after 529001 and after Nick reviews.
+-- Applied to the live project on 2026-12-16 (Jay approved). Safe to run again: every statement is re-runnable.
 --
 -- This is the ONE log. Mail merge writes to it, and the org timeline, the inbox, and later the Students and Schedule
 -- pages only read from it. Nothing else keeps its own email history.
