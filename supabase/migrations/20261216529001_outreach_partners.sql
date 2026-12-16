@@ -1,5 +1,5 @@
 -- Outreach Hub, first migration: partners (orgs), contacts, and the contact log.
--- Draft for review. Do NOT run against the live project. Apply to the `outreach-hub` Supabase branch only, after Nick reviews.
+-- Applied to the live project on 2026-12-16 (Jay approved). Safe to run again: every statement is re-runnable.
 --
 -- Decisions it follows (hub plan 15.1, Jay 2026-11-19):
 --   1. All active admins use the hub: RLS is is_admin() (deletes need is_super_admin()). No new role.
