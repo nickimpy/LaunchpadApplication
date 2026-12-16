@@ -1,5 +1,5 @@
 -- Outreach Hub, third migration: visit slots. Replaces the Slot Inventory sheet.
--- Draft for review. Do NOT run against the live project. Apply to the `outreach-hub` Supabase branch only, after 529001 and 529002.
+-- Applied to the live project on 2026-12-16 (Jay approved). Safe to run again: every statement is re-runnable.
 --
 -- Why the sheet goes away (Jay 2026-12-10: "there doesn't need to be a long sheet that I have to look at"):
 --   The Slot Inventory was about 700 rows of pre-made 90 minute blocks, most of them Open, kept in order by a nightly sort that
