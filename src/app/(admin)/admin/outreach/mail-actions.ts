@@ -60,11 +60,11 @@ export async function queueBatch(input: QueueBatchInput): Promise<QueueBatchResu
   const now = new Date();
 
   const { data: tpl } = await supabase
-    .from("templates")
-    .select("key, name, audience, subject, body, attachments, flags, notes, is_active")
+    .from("liftoff_email_templates")
+    .select("key, name, audience, subject, body, attachments, flags, notes, archived_at")
     .eq("key", input.templateKey)
     .maybeSingle();
-  if (!tpl || !tpl.is_active) return { ok: false, error: "That template wasn't found." };
+  if (!tpl || tpl.archived_at) return { ok: false, error: "That template wasn't found." };
   if (tpl.audience !== "partners") return { ok: false, error: "Only partner emails can be queued here for now. Student lists need a privacy decision first." };
 
   const { data: sig } = await supabase.from("signature").select("text, html").eq("id", 1).maybeSingle();

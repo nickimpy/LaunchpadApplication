@@ -10,35 +10,42 @@
 --   2. Drafts only in this migration. There is no `sent` writer yet and no send path.
 --   3. Org mail only. Student and parent mail is NOT stored here (hub plan DECISION 6, `people` is a separate, restricted decision).
 --   4. All active admins read and write (is_admin()). Deletes need is_super_admin(). The app never hard deletes: use `cancelled`.
---   5. A message the bridge claimed but never reported on becomes `failed`, never `queued` again: a retry could make a second draft.
+--   5. Safe to run more than once. Templates are NOT a second table: partner templates share liftoff_email_templates (see below).
+--      Email history is NOT a second silo either: the email_history view at the bottom reads all three logs together.
+--   6. A message the bridge claimed but never reported on becomes `failed`, never `queued` again: a retry could make a second draft.
 
 -- ---------------------------------------------------------------------------
--- templates and the signature
+-- templates (shared table) and the signature
 -- ---------------------------------------------------------------------------
 
-create table public.templates (
-  key text primary key check (key = lower(key) and key ~ '^[a-z0-9][a-z0-9-]*$'),
-  name text not null,
-  audience text not null default 'partners' check (audience in ('partners', 'interested', 'applied', 'liftoff')),
-  channel text not null default 'email' check (channel in ('email')),
-  subject text not null,
-  body text not null,
-  attachments text[] not null default '{}',     -- Drive file ids, same as the Templates tab
-  flags text[] not null default '{}' check (flags <@ array['ignore-next-step', 'skip-replied', 'pool:liftoff', 'plain']),
-  notes text,
-  version integer not null default 1,
-  last_reviewed_on date,
-  is_active boolean not null default true,
-  created_by uuid references public.admin_users (id) on delete set null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
+-- ONE template table for all outbound email text (Jay, 2026-12-16: merge templates). Partner outreach templates live beside the
+-- LiftOff applicant templates in liftoff_email_templates, told apart by `audience`. The 11 existing rows keep working untouched:
+-- they get audience 'applicants' and no key. A partner template needs a key (the Mail merge and the test gate refer to it).
+-- Archived (archived_at set) replaces the old is_active flag: one way to switch a template off.
+alter table public.liftoff_email_templates
+  add column if not exists key text,
+  add column if not exists audience text not null default 'applicants',
+  add column if not exists attachments text[] not null default '{}',   -- Drive file ids, same as the Templates tab
+  add column if not exists flags text[] not null default '{}',
+  add column if not exists notes text,
+  add column if not exists version integer not null default 1,
+  add column if not exists last_reviewed_on date,
+  add column if not exists created_by uuid references public.admin_users (id) on delete set null;
 
-create trigger templates_updated_at before update on public.templates
-  for each row execute function public.set_updated_at();
+alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_audience_check;
+alter table public.liftoff_email_templates add constraint liftoff_email_templates_audience_check check (audience in ('applicants', 'partners'));
+alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_key_check;
+alter table public.liftoff_email_templates add constraint liftoff_email_templates_key_check
+  check (key is null or (key = lower(key) and key ~ '^[a-z0-9][a-z0-9-]*$'));
+alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_partner_needs_key;
+alter table public.liftoff_email_templates add constraint liftoff_email_templates_partner_needs_key check (audience <> 'partners' or key is not null);
+alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_flags_check;
+alter table public.liftoff_email_templates add constraint liftoff_email_templates_flags_check
+  check (flags <@ array['ignore-next-step', 'skip-replied', 'pool:liftoff', 'plain']);
+create unique index if not exists liftoff_email_templates_key on public.liftoff_email_templates (key);
 
 -- one row: the signature that goes at {{Signature}}. html is what Gmail gets; text is the plain fallback.
-create table public.signature (
+create table if not exists public.signature (
   id smallint primary key default 1 check (id = 1),
   html text,
   text text not null,
@@ -46,6 +53,7 @@ create table public.signature (
   updated_at timestamptz not null default now()
 );
 
+drop trigger if exists signature_updated_at on public.signature;
 create trigger signature_updated_at before update on public.signature
   for each row execute function public.set_updated_at();
 
@@ -53,24 +61,24 @@ create trigger signature_updated_at before update on public.signature
 -- template_tests: the 14-day test gate, keyed by the hash of everything a recipient can see
 -- ---------------------------------------------------------------------------
 
-create table public.template_tests (
+create table if not exists public.template_tests (
   id uuid primary key default gen_random_uuid(),
-  template_key text not null references public.templates (key) on delete cascade,
+  template_key text not null references public.liftoff_email_templates (key) on delete cascade,
   content_hash text not null,
   tested_by uuid references public.admin_users (id) on delete set null,
   tested_at timestamptz not null default now(),
   approved boolean not null default false
 );
-create index template_tests_lookup on public.template_tests (template_key, content_hash, tested_at desc);
+create index if not exists template_tests_lookup on public.template_tests (template_key, content_hash, tested_at desc);
 
 -- ---------------------------------------------------------------------------
 -- message_batches and messages
 -- ---------------------------------------------------------------------------
 
-create table public.message_batches (
+create table if not exists public.message_batches (
   id uuid primary key default gen_random_uuid(),
   kind text not null default 'drafts' check (kind in ('drafts', 'test')),
-  template_key text not null references public.templates (key),
+  template_key text not null references public.liftoff_email_templates (key),
   content_hash text not null,                  -- the template text this batch was built from
   audience text not null default 'partners' check (audience in ('partners', 'interested', 'applied', 'liftoff')),
   origin text,                                 -- where Jay clicked Email: 'partners', 'org', 'schedule'. Mail merge links back from this.
@@ -80,14 +88,14 @@ create table public.message_batches (
   created_by uuid references public.admin_users (id) on delete set null,
   created_at timestamptz not null default now()
 );
-create index message_batches_created on public.message_batches (created_at desc);
+create index if not exists message_batches_created on public.message_batches (created_at desc);
 
-create table public.messages (
+create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   batch_id uuid not null references public.message_batches (id) on delete cascade,
   org_id uuid not null references public.orgs (id) on delete cascade,
   contact_id uuid references public.org_contacts (id) on delete set null,   -- the To contact
-  template_key text not null references public.templates (key),
+  template_key text not null references public.liftoff_email_templates (key),
   channel text not null default 'email' check (channel in ('email')),
   status text not null default 'queued' check (status in (
     'queued',      -- planned, waiting for the bridge
@@ -125,16 +133,17 @@ create table public.messages (
   constraint messages_queued_has_content check (
     status not in ('queued', 'claimed', 'drafted', 'sent') or (to_addr is not null and subject is not null and body_plain is not null))
 );
-create index messages_org_time on public.messages (org_id, created_at desc);
-create index messages_status on public.messages (status) where status in ('queued', 'claimed');
-create index messages_dedupe on public.messages (org_id, template_key, created_at desc) where status in ('queued', 'claimed', 'drafted', 'sent');
-create unique index messages_thread on public.messages (thread_id) where thread_id is not null;
+create index if not exists messages_org_time on public.messages (org_id, created_at desc);
+create index if not exists messages_status on public.messages (status) where status in ('queued', 'claimed');
+create index if not exists messages_dedupe on public.messages (org_id, template_key, created_at desc) where status in ('queued', 'claimed', 'drafted', 'sent');
+create unique index if not exists messages_thread on public.messages (thread_id) where thread_id is not null;
 
+drop trigger if exists messages_updated_at on public.messages;
 create trigger messages_updated_at before update on public.messages
   for each row execute function public.set_updated_at();
 
 -- per-batch counts for the Mail merge and timeline screens. A view, so the numbers can never drift from the messages.
-create view public.message_batch_summary with (security_invoker = true) as
+create or replace view public.message_batch_summary with (security_invoker = true) as
   select b.id as batch_id, b.template_key, b.kind, b.status as batch_status, b.created_at,
          count(m.id) as total,
          count(*) filter (where m.status = 'queued') as queued,
@@ -151,7 +160,7 @@ create view public.message_batch_summary with (security_invoker = true) as
 -- replies: what came back (reply, auto-reply, bounce). Reply sync writes these; no message text is stored, only a short snippet.
 -- ---------------------------------------------------------------------------
 
-create table public.replies (
+create table if not exists public.replies (
   id uuid primary key default gen_random_uuid(),
   message_id uuid references public.messages (id) on delete set null,
   org_id uuid references public.orgs (id) on delete set null,
@@ -166,12 +175,12 @@ create table public.replies (
   handled_by uuid references public.admin_users (id) on delete set null,
   created_at timestamptz not null default now()
 );
-create index replies_org_time on public.replies (org_id, received_at desc);
-create index replies_open on public.replies (received_at desc) where not handled;
+create index if not exists replies_org_time on public.replies (org_id, received_at desc);
+create index if not exists replies_open on public.replies (received_at desc) where not handled;
 
 -- the timeline row for a send points at its message, so the two never get out of step
-alter table public.contact_log add column message_id uuid references public.messages (id) on delete set null;
-create unique index contact_log_message on public.contact_log (message_id) where message_id is not null;
+alter table public.contact_log add column if not exists message_id uuid references public.messages (id) on delete set null;
+create unique index if not exists contact_log_message on public.contact_log (message_id) where message_id is not null;
 
 -- ---------------------------------------------------------------------------
 -- The bridge's two writes. Service role only (the API routes use it); signed-in staff cannot call them.
@@ -179,7 +188,7 @@ create unique index contact_log_message on public.contact_log (message_id) where
 
 -- Hand out up to `take` queued messages, oldest first, each to exactly one caller (skip locked).
 -- Anything claimed more than 20 minutes ago with no report becomes failed first: never re-queued, a retry could double-draft.
-create function public.claim_outbox(take integer default 40)
+create or replace function public.claim_outbox(take integer default 40)
 returns setof public.messages
 language plpgsql
 security definer
@@ -204,7 +213,7 @@ begin
 end $$;
 
 -- Record one outcome. Only a claimed message can become drafted or failed; a second report changes nothing.
-create function public.record_draft_result(p_message uuid, p_ok boolean, p_draft_id text, p_thread_id text, p_error text)
+create or replace function public.record_draft_result(p_message uuid, p_ok boolean, p_draft_id text, p_thread_id text, p_error text)
 returns boolean
 language plpgsql
 security definer
@@ -232,41 +241,75 @@ grant execute on function public.record_draft_result(uuid, boolean, text, text, 
 -- Row level security: active admins only
 -- ---------------------------------------------------------------------------
 
-alter table public.templates enable row level security;
 alter table public.signature enable row level security;
 alter table public.template_tests enable row level security;
 alter table public.message_batches enable row level security;
 alter table public.messages enable row level security;
 alter table public.replies enable row level security;
 
-create policy templates_select on public.templates for select using (public.is_admin());
-create policy templates_insert on public.templates for insert with check (public.is_admin());
-create policy templates_update on public.templates for update using (public.is_admin()) with check (public.is_admin());
-create policy templates_delete on public.templates for delete using (public.is_super_admin());
 
+drop policy if exists signature_select on public.signature;
 create policy signature_select on public.signature for select using (public.is_admin());
+drop policy if exists signature_insert on public.signature;
 create policy signature_insert on public.signature for insert with check (public.is_admin());
+drop policy if exists signature_update on public.signature;
 create policy signature_update on public.signature for update using (public.is_admin()) with check (public.is_admin());
 
+drop policy if exists template_tests_select on public.template_tests;
 create policy template_tests_select on public.template_tests for select using (public.is_admin());
+drop policy if exists template_tests_insert on public.template_tests;
 create policy template_tests_insert on public.template_tests for insert with check (public.is_admin());
+drop policy if exists template_tests_delete on public.template_tests;
 create policy template_tests_delete on public.template_tests for delete using (public.is_super_admin());
 
+drop policy if exists message_batches_select on public.message_batches;
 create policy message_batches_select on public.message_batches for select using (public.is_admin());
+drop policy if exists message_batches_insert on public.message_batches;
 create policy message_batches_insert on public.message_batches for insert with check (public.is_admin());
+drop policy if exists message_batches_update on public.message_batches;
 create policy message_batches_update on public.message_batches for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists message_batches_delete on public.message_batches;
 create policy message_batches_delete on public.message_batches for delete using (public.is_super_admin());
 
+drop policy if exists messages_select on public.messages;
 create policy messages_select on public.messages for select using (public.is_admin());
+drop policy if exists messages_insert on public.messages;
 create policy messages_insert on public.messages for insert with check (public.is_admin());
+drop policy if exists messages_update on public.messages;
 create policy messages_update on public.messages for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists messages_delete on public.messages;
 create policy messages_delete on public.messages for delete using (public.is_super_admin());
 
+drop policy if exists replies_select on public.replies;
 create policy replies_select on public.replies for select using (public.is_admin());
+drop policy if exists replies_update on public.replies;
 create policy replies_update on public.replies for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists replies_delete on public.replies;
 create policy replies_delete on public.replies for delete using (public.is_super_admin());
 -- no insert policy for staff: reply sync writes replies with the service role
 
 comment on table public.messages is 'Outreach Hub: the one log of every outreach email (org mail only). Org timeline, inbox, and Mail merge read this; nothing keeps a second history.';
 comment on table public.message_batches is 'Outreach Hub: one Mail merge run. origin says where the Email button was clicked so Mail merge can link back.';
 comment on function public.claim_outbox(integer) is 'Service role only. The Apps Script bridge claims queued messages here, each to one caller.';
+
+-- ---------------------------------------------------------------------------
+-- email_history: ONE place to read every email the portal and the hub have made (Jay, 2026-12-16: merge email history).
+-- The three logs keep their own writers (each has different fields and its own send path), but nothing else keeps a history:
+-- this view reads them together. No bodies here (privacy); open the source row for the text. Security invoker: whoever reads it
+-- sees only what their own access already allows on each log.
+-- ---------------------------------------------------------------------------
+
+create or replace view public.email_history with (security_invoker = true) as
+  select 'applicant'::text as audience, 'liftoff_emails'::text as source, e.id::text as source_id, e.recipient, e.subject, e.status,
+         e.sent_at as at, e.sent_by as by_admin, e.application_id as subject_id, 'email'::text as channel
+    from public.liftoff_emails e
+  union all
+  select 'partner', 'messages', m.id::text, m.to_addr, m.subject, m.status,
+         coalesce(m.sent_at, m.drafted_at, m.created_at), m.created_by, m.org_id, m.channel
+    from public.messages m
+  union all
+  select 'student', 'notification_log', n.id::text, n.recipient, n.template, n.status,
+         n.sent_at, null::uuid, n.application_id, n.channel
+    from public.notification_log n;
+
+comment on view public.email_history is 'Outreach Hub: every email in one list (applicants, partner orgs, students and parents). Reads liftoff_emails, messages and notification_log; each still has its own writer.';
