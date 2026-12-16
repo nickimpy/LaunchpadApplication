@@ -29,13 +29,15 @@ export async function saveTemplate(existingKey: string | null, _prev: HubFormSta
     { isNew: !existingKey },
   );
   if (!checked.ok) return { fieldErrors: checked.errors };
-  const { key, ...fields } = checked.value;
+  const { key, is_active, ...rest } = checked.value;
+  // one table with the LiftOff templates: audience is fixed to partners here, and "inactive" means archived
+  const fields = { ...rest, audience: "partners" as const, archived_at: is_active ? null : new Date().toISOString(), updated_by: admin.id };
   const supabase = createClient(await cookies());
 
   if (existingKey) {
-    const { data: before } = await supabase.from("templates").select("*").eq("key", existingKey).maybeSingle();
+    const { data: before } = await supabase.from("liftoff_email_templates").select("*").eq("audience", "partners").eq("key", existingKey).maybeSingle();
     if (!before) return { error: "That template wasn't found." };
-    const { error } = await supabase.from("templates").update({ ...fields, version: (before.version ?? 1) + 1 }).eq("key", existingKey);
+    const { error } = await supabase.from("liftoff_email_templates").update({ ...fields, version: (before.version ?? 1) + 1 }).eq("key", existingKey);
     if (error) return { error: dbErrorMessage(error, { audience: "staff", action: "save the template" }) };
     await logAdminAction({ actor: admin, action: "outreach.template_update", entityType: "template", entityId: NO_ID, before, after: { key: existingKey, ...fields } });
     revalidatePath("/admin/outreach/templates");
@@ -44,7 +46,7 @@ export async function saveTemplate(existingKey: string | null, _prev: HubFormSta
     return { success: "Template saved. Any edit means it needs a fresh test before real use." };
   }
 
-  const { error } = await supabase.from("templates").insert({ key, ...fields, created_by: admin.id });
+  const { error } = await supabase.from("liftoff_email_templates").insert({ key, ...fields, created_by: admin.id });
   if (error) {
     if (error.code === "23505") return { fieldErrors: { key: "A template with that key already exists." } };
     return { error: dbErrorMessage(error, { audience: "staff", action: "add the template" }) };

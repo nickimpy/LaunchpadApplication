@@ -6,7 +6,8 @@
 import { MM, lint } from "./mail/merge.ts";
 import type { Checked, FieldErrors } from "./org-rules.ts";
 
-export const TEMPLATE_AUDIENCES = ["partners", "interested", "applied", "liftoff"] as const;
+// Hub templates are partner (organization) email only. Applicant templates stay on the LiftOff Email templates page: same table, no overlap.
+export const TEMPLATE_AUDIENCES = ["partners"] as const;
 export const TEMPLATE_FLAGS = ["ignore-next-step", "skip-replied", "pool:liftoff", "plain"] as const;
 export const FLAG_LABELS: Record<(typeof TEMPLATE_FLAGS)[number], string> = {
   "ignore-next-step": "Send even when the Next Step says we are waiting",
