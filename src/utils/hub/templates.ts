@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 
 // Outreach Hub: reads for the Templates page and the Mail merge composer (migration 529002). RLS (is_admin).
-// Partner templates live in liftoff_email_templates (audience 'partners'), the same table as the LiftOff applicant templates.
+// Partner templates live in email_templates (audience 'partners'), the one global table that also holds the LiftOff applicant templates.
 // "Active" is archived_at being empty: one way to switch a template off.
 
 export type TemplateRow = {
@@ -18,7 +18,7 @@ const toRow = ({ archived_at, ...t }: Raw): TemplateRow => ({ ...t, is_active: !
 
 export async function getTemplates(opts: { activeOnly?: boolean } = {}): Promise<{ rows: TemplateRow[]; error: string | null }> {
   const supabase = createClient(await cookies());
-  let q = supabase.from("liftoff_email_templates").select(COLUMNS).eq("audience", "partners").order("name");
+  let q = supabase.from("email_templates").select(COLUMNS).eq("audience", "partners").order("name");
   if (opts.activeOnly) q = q.is("archived_at", null);
   const { data, error } = await q;
   return { rows: ((data ?? []) as unknown as Raw[]).map(toRow), error: error ? error.message : null };
@@ -27,7 +27,7 @@ export async function getTemplates(opts: { activeOnly?: boolean } = {}): Promise
 export async function getTemplate(key: string): Promise<TemplateRow | null> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(key)) return null;
   const supabase = createClient(await cookies());
-  const { data } = await supabase.from("liftoff_email_templates").select(COLUMNS).eq("audience", "partners").eq("key", key).maybeSingle();
+  const { data } = await supabase.from("email_templates").select(COLUMNS).eq("audience", "partners").eq("key", key).maybeSingle();
   return data ? toRow(data as unknown as Raw) : null;
 }
 
