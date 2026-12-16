@@ -10,19 +10,30 @@
 --   2. Drafts only in this migration. There is no `sent` writer yet and no send path.
 --   3. Org mail only. Student and parent mail is NOT stored here (hub plan DECISION 6, `people` is a separate, restricted decision).
 --   4. All active admins read and write (is_admin()). Deletes need is_super_admin(). The app never hard deletes: use `cancelled`.
---   5. Safe to run more than once. Templates are NOT a second table: partner templates share liftoff_email_templates (see below).
+--   5. Safe to run more than once. Templates are NOT a second table: partner templates share email_templates (see below).
 --      Email history is NOT a second silo either: the email_history view at the bottom reads all three logs together.
 --   6. A message the bridge claimed but never reported on becomes `failed`, never `queued` again: a retry could make a second draft.
 
 -- ---------------------------------------------------------------------------
--- templates (shared table) and the signature
+-- templates (shared table, now email_templates) and the signature
 -- ---------------------------------------------------------------------------
 
--- ONE template table for all outbound email text (Jay, 2026-12-16: merge templates). Partner outreach templates live beside the
--- LiftOff applicant templates in liftoff_email_templates, told apart by `audience`. The 11 existing rows keep working untouched:
+-- ONE global template table (email_templates) for all outbound email text (Jay, 2026-12-16: merge templates). Partner outreach templates live beside the
+-- LiftOff applicant templates in email_templates, told apart by `audience`. The 11 existing rows keep working untouched:
 -- they get audience 'applicants' and no key. A partner template needs a key (the Mail merge and the test gate refer to it).
 -- Archived (archived_at set) replaces the old is_active flag: one way to switch a template off.
-alter table public.liftoff_email_templates
+-- The table is renamed liftoff_email_templates -> email_templates (Jay, 2026-12-16: global email templates). Existing rows, the foreign key
+-- from liftoff_emails.template_id, and the admin policy all follow the rename. Guarded so a second run does nothing.
+do $$ begin
+  if to_regclass('public.email_templates') is null and to_regclass('public.liftoff_email_templates') is not null then
+    alter table public.liftoff_email_templates rename to email_templates;
+  end if;
+  if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'email_templates' and policyname = 'liftoff_email_templates_admin') then
+    alter policy liftoff_email_templates_admin on public.email_templates rename to email_templates_admin;
+  end if;
+end $$;
+
+alter table public.email_templates
   add column if not exists key text,
   add column if not exists audience text not null default 'applicants',
   add column if not exists attachments text[] not null default '{}',   -- Drive file ids, same as the Templates tab
@@ -32,17 +43,26 @@ alter table public.liftoff_email_templates
   add column if not exists last_reviewed_on date,
   add column if not exists created_by uuid references public.admin_users (id) on delete set null;
 
-alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_audience_check;
-alter table public.liftoff_email_templates add constraint liftoff_email_templates_audience_check check (audience in ('applicants', 'partners'));
-alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_key_check;
-alter table public.liftoff_email_templates add constraint liftoff_email_templates_key_check
+alter table public.email_templates drop constraint if exists email_templates_audience_check;
+alter table public.email_templates add constraint email_templates_audience_check check (audience in ('applicants', 'partners'));
+alter table public.email_templates drop constraint if exists email_templates_key_check;
+alter table public.email_templates add constraint email_templates_key_check
   check (key is null or (key = lower(key) and key ~ '^[a-z0-9][a-z0-9-]*$'));
-alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_partner_needs_key;
-alter table public.liftoff_email_templates add constraint liftoff_email_templates_partner_needs_key check (audience <> 'partners' or key is not null);
-alter table public.liftoff_email_templates drop constraint if exists liftoff_email_templates_flags_check;
-alter table public.liftoff_email_templates add constraint liftoff_email_templates_flags_check
+alter table public.email_templates drop constraint if exists email_templates_partner_needs_key;
+alter table public.email_templates add constraint email_templates_partner_needs_key check (audience <> 'partners' or key is not null);
+alter table public.email_templates drop constraint if exists email_templates_flags_check;
+alter table public.email_templates add constraint email_templates_flags_check
   check (flags <@ array['ignore-next-step', 'skip-replied', 'pool:liftoff', 'plain']);
-create unique index if not exists liftoff_email_templates_key on public.liftoff_email_templates (key);
+create unique index if not exists email_templates_key on public.email_templates (key);
+
+-- Compatibility alias for the OLD name, so the LiftOff pages already running on main keep working in the gap between this migration
+-- and the new code going live. It shows only applicant templates, with the old columns. Safe to drop once main uses email_templates.
+create or replace view public.liftoff_email_templates with (security_invoker = true) as
+  select id, name, subject, body, archived_at, created_at, updated_at, updated_by
+    from public.email_templates
+   where audience = 'applicants';
+grant select, insert, update, delete on public.liftoff_email_templates to authenticated, service_role;
+comment on view public.liftoff_email_templates is 'Old name for applicant email templates. Use email_templates. Drop this view once nothing reads it.';
 
 -- one row: the signature that goes at {{Signature}}. html is what Gmail gets; text is the plain fallback.
 create table if not exists public.signature (
@@ -63,7 +83,7 @@ create trigger signature_updated_at before update on public.signature
 
 create table if not exists public.template_tests (
   id uuid primary key default gen_random_uuid(),
-  template_key text not null references public.liftoff_email_templates (key) on delete cascade,
+  template_key text not null references public.email_templates (key) on delete cascade,
   content_hash text not null,
   tested_by uuid references public.admin_users (id) on delete set null,
   tested_at timestamptz not null default now(),
@@ -78,7 +98,7 @@ create index if not exists template_tests_lookup on public.template_tests (templ
 create table if not exists public.message_batches (
   id uuid primary key default gen_random_uuid(),
   kind text not null default 'drafts' check (kind in ('drafts', 'test')),
-  template_key text not null references public.liftoff_email_templates (key),
+  template_key text not null references public.email_templates (key),
   content_hash text not null,                  -- the template text this batch was built from
   audience text not null default 'partners' check (audience in ('partners', 'interested', 'applied', 'liftoff')),
   origin text,                                 -- where Jay clicked Email: 'partners', 'org', 'schedule'. Mail merge links back from this.
@@ -95,7 +115,7 @@ create table if not exists public.messages (
   batch_id uuid not null references public.message_batches (id) on delete cascade,
   org_id uuid not null references public.orgs (id) on delete cascade,
   contact_id uuid references public.org_contacts (id) on delete set null,   -- the To contact
-  template_key text not null references public.liftoff_email_templates (key),
+  template_key text not null references public.email_templates (key),
   channel text not null default 'email' check (channel in ('email')),
   status text not null default 'queued' check (status in (
     'queued',      -- planned, waiting for the bridge
