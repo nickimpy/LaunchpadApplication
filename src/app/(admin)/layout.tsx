@@ -6,6 +6,7 @@ import { createClient } from "@/utils/supabase/server";
 import { getAdminUser, hasStudentRecord } from "@/utils/admin";
 import { logout } from "@/app/(portal)/profile/actions";
 import { AdminAreaBand, AdminNav } from "@/components/admin/admin-nav";
+import { OutreachHubSwitch } from "@/components/admin/outreach-hub-switch";
 
 // Auth gate lives HERE (server layout), matching (auth)/ and (portal)/.
 // src/proxy.ts only refreshes the session cookie — never gate routes there.
@@ -55,6 +56,7 @@ export default async function AdminLayout({
           </div>
 
           <div className="flex items-center gap-3 pb-3">
+            <OutreachHubSwitch />
             <span className="text-xs">
               {admin.displayName}
               {admin.isSuperAdmin && (
