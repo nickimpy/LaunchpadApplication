@@ -48,3 +48,13 @@ export function segmentTally(rows: SegmentInput[]): Record<NudgeSegment, number>
   for (const r of rows) out[nudgeSegment(r)]++;
   return out;
 }
+
+/** What each segment means for a nudge, in plain words, for the key on the Students page. Matches the rules above. */
+export const SEGMENT_KEY: Record<NudgeSegment, { means: string; action: string }> = {
+  "R-A": { means: "Step 1 and the parent form are done.", action: "Gets the short-answer nudge." },
+  "R-B": { means: "Step 1 is done, the parent form is not.", action: "Gets the short-answer nudge." },
+  S: { means: "Started Step 1, not finished.", action: "Gets the short-answer nudge." },
+  N: { means: "Has an account, has not started Step 1.", action: "Gets the short-answer nudge." },
+  HOLD: { means: "College plan flagged and not cleared.", action: "No nudge until staff clears the flag." },
+  DONE: { means: "Short answers are already in.", action: "No nudge needed." },
+};
