@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+// The Outreach Hub is not a tab here: it opens from the "Outreach Hub" button at the far right of the header, and its own pages
+// show in the slim bar (OutreachSubNav) once you are inside it. Keeping it out of the tabs keeps the banner small.
+//
 // The admin header's three areas, shown as tabs so it's always clear which
 // program you're working in: Foundations (teal), LiftOff (orange), and the
 // staff-wide Admin pages (grey). Colour is never the only cue — each tab has
