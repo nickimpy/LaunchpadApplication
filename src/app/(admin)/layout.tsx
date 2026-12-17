@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { getAdminUser, hasStudentRecord } from "@/utils/admin";
 import { logout } from "@/app/(portal)/profile/actions";
-import { AdminAreaBand, AdminNav } from "@/components/admin/admin-nav";
+import { AdminAreaBand, AdminNav, OutreachSubNav } from "@/components/admin/admin-nav";
 import { OutreachHubSwitch } from "@/components/admin/outreach-hub-switch";
 
 // Auth gate lives HERE (server layout), matching (auth)/ and (portal)/.
@@ -41,7 +41,7 @@ export default async function AdminLayout({
       </a>
 
       <header className="bg-white px-6 pt-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-3">
+        <div className="flex w-full flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-6">
             <Link href="/admin" className="pb-3" aria-label="Launchpad admin home">
               <Image
@@ -56,7 +56,6 @@ export default async function AdminLayout({
           </div>
 
           <div className="flex items-center gap-3 pb-3">
-            <OutreachHubSwitch />
             <span className="text-xs">
               {admin.displayName}
               {admin.isSuperAdmin && (
@@ -82,10 +81,12 @@ export default async function AdminLayout({
                 Log out
               </button>
             </form>
+            <OutreachHubSwitch />
           </div>
         </div>
       </header>
       <AdminAreaBand />
+      <OutreachSubNav />
 
       <main id="admin-content" className="mx-auto w-full max-w-7xl flex-1 px-6 py-9">
         {children}

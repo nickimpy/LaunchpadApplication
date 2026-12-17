@@ -84,7 +84,7 @@ export function AdminNav({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const current = areaOf(path);
   return (
     <nav aria-label="Admin sections" className="flex flex-wrap items-end gap-1">
-      {AREAS.map((area) => {
+      {AREAS.filter((a) => a.key !== "outreach").map((area) => {
         const active = area.key === current;
         const links = area.links.filter((l) => !l.superOnly || isSuperAdmin);
         return (
@@ -122,4 +122,34 @@ export function AdminAreaBand() {
   const current = areaOf(usePathname());
   const area = AREAS.find((a) => a.key === current)!;
   return <div aria-hidden="true" className={`h-1 ${area.band}`} />;
+}
+
+/**
+ * The Outreach Hub's own pages as a slim bar under the header. Only shows inside the hub; the header button
+ * ("Outreach Hub →") is the way in, so the top banner stays as small as it was.
+ */
+export function OutreachSubNav() {
+  const path = usePathname();
+  if (areaOf(path) !== "outreach") return null;
+  const area = AREAS.find((a) => a.key === "outreach")!;
+  return (
+    <nav aria-label="Outreach Hub pages" className="border-b border-green-tint2 bg-green-tint3/40 px-6">
+      <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-1 py-2">
+        <span className="text-xs font-bold uppercase tracking-wide text-green-dark">Outreach Hub</span>
+        {area.links.map((l) => {
+          const on = linkActive(path, l.href);
+          return (
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={on ? "page" : undefined}
+              className={`text-xs font-bold text-green-dark hover:underline ${on ? "underline decoration-2 underline-offset-4" : ""}`}
+            >
+              {l.label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
 }
