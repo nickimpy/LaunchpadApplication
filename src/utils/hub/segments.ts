@@ -58,3 +58,13 @@ export const SEGMENT_KEY: Record<NudgeSegment, { means: string; action: string }
   HOLD: { means: "College plan flagged and not cleared.", action: "No nudge until staff clears the flag." },
   DONE: { means: "Short answers are already in.", action: "No nudge needed." },
 };
+
+/** The short plain name shown on screen for each segment. The codes (R-A, S, ...) are internal and stay out of the interface. */
+export const SEGMENT_NAMES: Record<NudgeSegment, string> = {
+  "R-A": "Forms done",
+  "R-B": "Needs parent form",
+  S: "Step 1 in progress",
+  N: "Not started",
+  HOLD: "On hold",
+  DONE: "Short answers in",
+};

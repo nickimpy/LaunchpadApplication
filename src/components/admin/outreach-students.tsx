@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { StudentRow } from "@/utils/hub/students";
-import { NUDGE_SEGMENTS, SEGMENT_KEY, SEGMENT_LABELS, type NudgeSegment } from "@/utils/hub/segments";
+import { NUDGE_SEGMENTS, SEGMENT_KEY, SEGMENT_LABELS, SEGMENT_NAMES, type NudgeSegment } from "@/utils/hub/segments";
 import { DEFAULT_SORT, parseSort, sortStudents, type SortDir, type StudentSort } from "@/utils/hub/student-sort";
 import { phillyDateTime } from "@/utils/hub/format";
 import { SegmentKey, type KeyItem } from "@/components/admin/outreach-segment-key";
@@ -22,7 +22,7 @@ export function StudentsView({ rows, tally, unverified, segment, sort, dir }: {
   };
   const chip = (active: boolean) =>
     `rounded-full px-3 py-1 text-xs font-bold ${active ? "bg-teal-dark text-white" : "bg-white text-teal-dark border border-grey-tint1 hover:bg-grey-tint4"}`;
-  const keyItems: KeyItem[] = NUDGE_SEGMENTS.map((s) => ({ code: s, ...SEGMENT_KEY[s], count: tally[s], href: url({ segment: s }), active: segment === s }));
+  const keyItems: KeyItem[] = NUDGE_SEGMENTS.map((s) => ({ code: s, name: SEGMENT_NAMES[s], ...SEGMENT_KEY[s], count: tally[s], href: url({ segment: s }), active: segment === s }));
 
   const heads: { key: StudentSort; label: string }[] = [
     { key: "name", label: "Student" }, { key: "school", label: "School / org" }, { key: "partner", label: "Partner" },
@@ -39,13 +39,13 @@ export function StudentsView({ rows, tally, unverified, segment, sort, dir }: {
       <p className="mb-4 text-xs">Student emails can’t be queued from here yet. Nudges still go through the Communication App.</p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Group">
+        <SegmentKey items={keyItems} allHref={url({ segment: null })} allCount={rows.length} allActive={!segment} />
         <Link className={chip(!segment)} href={url({ segment: null })}>All {rows.length}</Link>
         {NUDGE_SEGMENTS.map((s) => (
           <Link key={s} className={chip(segment === s)} href={url({ segment: s })} title={SEGMENT_LABELS[s]}>
-            {s} {tally[s]}
+            {SEGMENT_NAMES[s]} {tally[s]}
           </Link>
         ))}
-        <SegmentKey items={keyItems} allHref={url({ segment: null })} allCount={rows.length} allActive={!segment} />
       </div>
       {segment === "HOLD" && (
         <p className="mb-4 text-base font-bold">Don’t nudge these students until staff clears the college-plan flag on their application.</p>
@@ -94,7 +94,7 @@ export function StudentsView({ rows, tally, unverified, segment, sort, dir }: {
                   </td>
                   <td className="px-3 py-2">{r.graduationYear ?? "—"}</td>
                   <td className="px-3 py-2">
-                    <span className="rounded-full bg-grey-tint3 px-2 py-0.5 text-xs font-bold" title={SEGMENT_LABELS[r.segment]}>{r.segment}</span>
+                    <span className="rounded-full bg-grey-tint3 px-2 py-0.5 text-xs font-bold" title={SEGMENT_LABELS[r.segment]}>{SEGMENT_NAMES[r.segment]}</span>
                   </td>
                   <td className="px-3 py-2">{r.lastSignIn ? phillyDateTime(r.lastSignIn) : "Never"}</td>
                 </tr>
